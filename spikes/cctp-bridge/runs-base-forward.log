@@ -1,0 +1,10 @@
+[17:54:29] fees quote: {"finalityThreshold":1000,"minimumFee":0,"forwardFee":{"low":52445,"med":52445,"high":52639}} -> max_fee 526390 (7-dec)
+[17:54:35] Stellar GCIHDAXKW4QYX6TWBD6XHZH5MDTKEF6JFCAQHNCFXXWAKUOL623U4DQL USDC=21.0000000; base recipient 0x95bF9a4775Fa676C9773f36A18a1d096b2F8Ffb5 USDC(6dec)=0
+[17:54:35] burning 1 USDC on Stellar -> domain 6 (base), mode=forward, finality=1000
+[17:54:48] approve tx 480481bd74967ce60bcd511f1ba47b9f94311327f435a1933d82dfadfef2ca74
+[17:54:48] deposit_for_burn_with_hook tx a9cd8fbdec707157cecd8f5262a1cf0ffccc78bf46362cd340c27b053b0d382c (ledger 6335846) https://stellar.expert/explorer/testnet/tx/a9cd8fbdec707157cecd8f5262a1cf0ffccc78bf46362cd340c27b053b0d382c
+[17:54:54]   iris: status=complete forwardState=PENDING (+6s)
+[17:55:00]   iris: status=complete forwardState=CONFIRMED (+12s)
+[17:55:00] mint tx 0xdf7d4555ccc1145f6f323156a52a1a0d97a637052868a0e8abcda9125b397e17 status=success block=73905132 https://sepolia.basescan.org/tx/0xdf7d4555ccc1145f6f323156a52a1a0d97a637052868a0e8abcda9125b397e17
+[17:55:02] Stellar USDC 21.0000000 -> 20.0000000; base USDC(6dec) 0 -> 947361 (+947361)
+[17:55:02] end-to-end 25.086s; record -> /home/krishna/stellar-orbit/spikes/cctp-bridge/runs/2026-12-19T17-55-02-087Z-base-forward.json

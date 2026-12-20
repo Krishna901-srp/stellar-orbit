@@ -1,0 +1,27 @@
+{
+  "date": "2026-12-19T17:57:52.586Z",
+  "from": "arc",
+  "amount6": "1000000",
+  "finality": 2000,
+  "recipient": "GCIHDAXKW4QYX6TWBD6XHZH5MDTKEF6JFCAQHNCFXXWAKUOL623U4DQL",
+  "feeQuote": {
+    "finalityThreshold": 2000,
+    "minimumFee": 0
+  },
+  "evm": {
+    "approveTx": "0x98a276dd8445bf774ca49decbcffab9872c0e2b9e1fa16705c2f6bc2eb653686",
+    "burnTx": "0xf9f46c1207109c5657b16973122550c7546051f5e865d30cf771e5be68814b5a",
+    "link": "https://explorer.testnet.arc.io/tx/0xf9f46c1207109c5657b16973122550c7546051f5e865d30cf771e5be68814b5a"
+  },
+  "stellar": {
+    "mintAndForwardTx": "4f04769b691e331ba536f29c4a4344b311226893157dbc639029f5dae22fb584",
+    "link": "https://stellar.expert/explorer/testnet/tx/4f04769b691e331ba536f29c4a4344b311226893157dbc639029f5dae22fb584",
+    "before": "16.0000000",
+    "after": "17.0000000"
+  },
+  "timingsSec": {
+    "burn": 6.495,
+    "attestation": 0.33,
+    "endToEnd": 10.519
+  }
+}

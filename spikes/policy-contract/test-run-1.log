@@ -1,0 +1,547 @@
+   Compiling stellar-xdr v30.0.0
+   Compiling curve25519-dalek v4.1.3
+   Compiling primeorder v0.13.6
+   Compiling signature v3.0.0
+   Compiling ed25519 v2.2.3
+   Compiling module-lattice v0.2.7
+   Compiling keccak v0.1.6
+   Compiling soroban-env-common v30.0.1
+   Compiling soroban-env-host v30.0.1
+   Compiling ml-dsa v0.1.3
+   Compiling sha3 v0.10.9
+   Compiling ed25519-dalek v2.2.0
+   Compiling p256 v0.13.2
+   Compiling darling_macro v0.20.11
+   Compiling curve25519-dalek v5.1.0
+   Compiling prettyplease v0.2.37
+   Compiling ark-bls12-381 v0.5.0
+   Compiling ark-bn254 v0.5.0
+   Compiling k256 v0.13.4
+   Compiling soroban-meta v30.1.0
+   Compiling soroban-spec v30.1.0
+   Compiling soroban-builtin-sdk-macros v30.0.1
+   Compiling hex-literal v0.4.1
+   Compiling dtor-proc-macro v0.0.6
+   Compiling soroban-spec-rust v30.1.0
+   Compiling dtor v0.1.1
+   Compiling darling v0.20.11
+   Compiling soroban-sdk v30.1.0
+   Compiling macro-string v0.1.4
+   Compiling ctor-proc-macro v0.0.6
+   Compiling heck v0.5.0
+   Compiling bytes-lit v0.0.6
+   Compiling ctor v0.5.0
+   Compiling visibility v0.1.1
+   Compiling soroban-sdk-macros v30.1.0
+   Compiling soroban-ledger-snapshot v30.1.0
+   Compiling warden-vault v0.1.0 (/home/krishna/stellar-orbit/spikes/policy-contract/vault)
+error[E0308]: mismatched types
+   --> src/test.rs:226:73
+    |
+226 |     assert_eq!(t.vault.try_pay(&d, &(10 * USDC), &memo(&t, "urgent!")), Err(Ok(Error::DestinationNotAllowed)));
+    |                                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:228:78
+    |
+228 |     assert_eq!(t.vault.try_pay(&evm_attacker, &(10 * USDC), &memo(&t, "x")), Err(Ok(Error::DestinationNotAllowed)));
+    |                                                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:231:77
+    |
+231 |     assert_eq!(t.vault.try_pay(&wrong_chain, &(10 * USDC), &memo(&t, "x")), Err(Ok(Error::DestinationNotAllowed)));
+    |                                                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:239:68
+    |
+239 |     assert_eq!(t.vault.try_pay(&d, &(401 * USDC), &memo(&t, "x")), Err(Ok(Error::ExceedsPerTxCap)));
+    |                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:240:72
+    |
+240 |     assert_eq!(t.vault.try_propose(&d, &(401 * USDC), &memo(&t, "x")), Err(Ok(Error::ExceedsPerTxCap)));
+    |                                                                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:247:68
+    |
+247 |     assert_eq!(t.vault.try_pay(&d, &(301 * USDC), &memo(&t, "x")), Err(Ok(Error::NeedsHumanApproval)));
+    |                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:251:71
+    |
+251 |     assert_eq!(t.vault.try_propose(&d, &(10 * USDC), &memo(&t, "x")), Err(Ok(Error::BelowApprovalThreshold)));
+    |                                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:260:57
+    |
+260 |     assert_eq!(t.vault.try_pay(&d, &1, &memo(&t, "c")), Err(Ok(Error::ExceedsDailyLimit)));
+    |                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:279:57
+    |
+279 |     assert_eq!(t.vault.try_pay(&d, &1, &memo(&t, "e")), Err(Ok(Error::BelowMinReserve)));
+    |                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:288:60
+    |
+288 |     assert_eq!(t.vault.try_pay(&d, &USDC, &memo(&t, "x")), Err(Ok(Error::Paused)));
+    |                                                            ^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:297:57
+    |
+297 |     assert_eq!(t.vault.try_pay(&d, &0, &memo(&t, "x")), Err(Ok(Error::InvalidAmount)));
+    |                                                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:298:58
+    |
+298 |     assert_eq!(t.vault.try_pay(&d, &-5, &memo(&t, "x")), Err(Ok(Error::InvalidAmount)));
+    |                                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:300:66
+    |
+300 |     assert_eq!(t.vault.try_pay(&b, &(USDC + 3), &memo(&t, "x")), Err(Ok(Error::AmountNotCctpAligned)));
+    |                                                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:302:60
+    |
+302 |     assert_eq!(t.vault.try_pay(&s, &USDC, &memo(&t, "x")), Err(Ok(Error::UnsupportedDomain)));
+    |                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:328:42
+    |
+328 |     assert_eq!(t.vault.try_approve(&id), Err(Ok(Error::ProposalNotPending)));
+    |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<(), ConversionError>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:330:68
+    |
+330 |     assert_eq!(t.vault.try_pay(&d, &(151 * USDC), &memo(&t, "x")), Err(Ok(Error::ExceedsDailyLimit)));
+    |                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:353:42
+    |
+353 |     assert_eq!(t.vault.try_approve(&id), Err(Ok(Error::ProposalNotPending)));
+    |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<(), ConversionError>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:354:43
+    |
+354 |     assert_eq!(t.vault.try_approve(&999), Err(Ok(Error::ProposalNotFound)));
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<(), ConversionError>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:357:43
+    |
+357 |     assert_eq!(t.vault.try_approve(&id2), Err(Ok(Error::ProposalExpired)));
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<(), ConversionError>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:366:42
+    |
+366 |     assert_eq!(t.vault.try_approve(&id), Err(Ok(Error::DestinationNotAllowed)));
+    |                                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<(), ConversionError>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:381:67
+    |
+381 |     assert_eq!(t.vault.try_pay(&d, &(60 * USDC), &memo(&t, "x")), Err(Ok(Error::NeedsHumanApproval)));
+    |                                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:387:43
+    |
+387 |     assert_eq!(t.vault.try_apply_rules(), Err(Ok(Error::TimelockNotElapsed)));
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<(), ConversionError>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:391:43
+    |
+391 |     assert_eq!(t.vault.try_apply_rules(), Err(Ok(Error::NothingPending)));
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<(), ConversionError>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:399:43
+    |
+399 |     assert_eq!(t.vault.try_set_rules(&r), Err(Ok(Error::InvalidRules)));
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:402:43
+    |
+402 |     assert_eq!(t.vault.try_set_rules(&r), Err(Ok(Error::InvalidRules)));
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:405:43
+    |
+405 |     assert_eq!(t.vault.try_set_rules(&r), Err(Ok(Error::InvalidRules)));
+    |                                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:413:60
+    |
+413 |     assert_eq!(t.vault.try_pay(&d, &USDC, &memo(&t, "x")), Err(Ok(Error::DestinationNotAllowed)));
+    |                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<u64, Error>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+error[E0308]: mismatched types
+   --> src/test.rs:414:45
+    |
+414 |     assert_eq!(t.vault.try_apply_allow(&d), Err(Ok(Error::TimelockNotElapsed)));
+    |                                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ expected `Result<Result<(), ConversionError>, _>`, found `Result<_, Result<Error, _>>`
+    |
+    = note: `Error` and `soroban_sdk::Error` have similar names, but are actually distinct types
+note: `Error` is defined in the current crate
+   --> src/lib.rs:40:1
+    |
+ 40 | pub enum Error {
+    | ^^^^^^^^^^^^^^
+note: `soroban_sdk::Error` is defined in crate `soroban_env_common`
+   --> /home/krishna/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/soroban-env-common-30.0.1/src/error.rs:20:1
+    |
+ 20 | pub struct Error(Val);
+    | ^^^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `warden-vault` (lib test) due to 28 previous errors
+
+real	1m38.630s
+user	1m44.035s
+sys	0m10.296s

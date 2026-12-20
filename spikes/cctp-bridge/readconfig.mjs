@@ -1,0 +1,20 @@
+// Read-only on-chain config of Stellar testnet CCTP (via simulation, no keys needed).
+import { contract } from "@stellar/stellar-sdk";
+const rpcUrl = "https://soroban-testnet.stellar.org", networkPassphrase = "Test SDF Network ; September 2015";
+const TMM = "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP";
+const MT = "CBJ6MTCKKZG73PMDZCJMSFRD7DQEMI4FKDH7CGDSV4W6FHCRBCQAVVJY";
+const USDC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+const tmm = await contract.Client.from({ contractId: TMM, rpcUrl, networkPassphrase });
+const mt = await contract.Client.from({ contractId: MT, rpcUrl, networkPassphrase });
+const show = async (label, p) => { try { const r = (await p).result; console.log(label, typeof r === "object" && r?.constructor?.name === "Buffer" ? r.toString("hex") : JSON.stringify(r, (k, v) => typeof v === "bigint" ? v.toString() : (v?.type==='Buffer'? Buffer.from(v.data).toString('hex'):v))); } catch (e) { console.log(label, "ERR", e.message.slice(0, 200)); } };
+await show("paused", tmm.paused());
+await show("min_fee(USDC) [bps-ish units?]", tmm.get_min_fee({ burn_token: USDC }));
+await show("min_fee_amount(USDC, 1 USDC=10^7)", tmm.get_min_fee_amount({ burn_token: USDC, amount: 10000000n }));
+await show("min_fee_amount(USDC, 100 USDC)", tmm.get_min_fee_amount({ burn_token: USDC, amount: 1000000000n }));
+await show("max_burn_per_msg(USDC)", tmm.get_max_burn_amount_per_message({ local_token: USDC }));
+await show("decimal_config(USDC)", tmm.get_token_decimal_config({ local_token: USDC }));
+await show("message_body_version", tmm.get_message_body_version());
+for (const d of [0, 1, 2, 3, 5, 6, 7, 10, 26]) await show(`remote_token_messenger(${d})`, tmm.get_remote_token_messenger({ domain: d }));
+await show("MT local_domain", mt.get_local_domain());
+await show("MT version", mt.get_version());
+await show("MT sig threshold", mt.get_signature_threshold());

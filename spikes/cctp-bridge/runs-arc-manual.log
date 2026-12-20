@@ -1,0 +1,10 @@
+[17:56:40] fees quote: {"finalityThreshold":1000,"minimumFee":0} -> max_fee 0 (7-dec)
+[17:56:42] Stellar GCIHDAXKW4QYX6TWBD6XHZH5MDTKEF6JFCAQHNCFXXWAKUOL623U4DQL USDC=17.0000000; arc recipient 0x95bF9a4775Fa676C9773f36A18a1d096b2F8Ffb5 USDC(6dec)=2848300
+[17:56:42] burning 1 USDC on Stellar -> domain 26 (arc), mode=manual, finality=1000
+[17:56:52] approve tx 429bcb1491c77e556743b6bc1a525c90615dee4309a77c6c44e87c2a5ec72e61
+[17:56:52] deposit_for_burn tx 6c266ee6a20024aecabef331401f4c41367e6336a7e479e2b3032f7682febf46 (ledger 6335871) https://stellar.expert/explorer/testnet/tx/6c266ee6a20024aecabef331401f4c41367e6336a7e479e2b3032f7682febf46
+[17:56:58]   iris: status=complete forwardState=- (+6s)
+[17:56:58] attestation ready after 6s; calling receiveMessage on arc
+[17:56:59] mint tx 0xc09c09906f6abe9eeb504cbd1bcf6f33f5de3c6ef40244bd875240e3392d2bc0 status=success block=78190193 https://explorer.testnet.arc.io/tx/0xc09c09906f6abe9eeb504cbd1bcf6f33f5de3c6ef40244bd875240e3392d2bc0
+[17:57:00] Stellar USDC 17.0000000 -> 16.0000000; arc USDC(6dec) 2848300 -> 3844368 (+996068)
+[17:57:00] end-to-end 17.833s; record -> /home/krishna/stellar-orbit/spikes/cctp-bridge/runs/2026-12-19T17-57-00-800Z-arc-manual.json

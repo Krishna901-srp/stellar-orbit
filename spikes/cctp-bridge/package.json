@@ -1,0 +1,15 @@
+{
+  "name": "cctp-bridge-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "inspect": "node inspect.mjs CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP",
+    "config": "node readconfig.mjs",
+    "setup": "node setup.mjs",
+    "transfer": "node transfer.mjs"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.5.0",
+    "viem": "^2.21.0"
+  }
+}

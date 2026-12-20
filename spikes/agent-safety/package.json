@@ -1,0 +1,19 @@
+{
+  "name": "agent-safety",
+  "version": "1.0.0",
+  "description": "Warden agent-safety spikes: rule parser, validator, planner, audit DB, red-team sim",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test test/",
+    "redteam": "node src/redteam-sim.js",
+    "parse": "node src/try-parser.js",
+    "probe:failed-tx": "node src/failed-tx-probe.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "better-sqlite3": "^11.10.0"
+  },
+  "private": true
+}

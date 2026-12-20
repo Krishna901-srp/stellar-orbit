@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-19T17:57:00.800Z",
+  "dest": "arc",
+  "mode": "manual",
+  "finality": 1000,
+  "amount": "1",
+  "maxFee7": "0",
+  "feeQuote": {
+    "finalityThreshold": 1000,
+    "minimumFee": 0
+  },
+  "stellar": {
+    "account": "GCIHDAXKW4QYX6TWBD6XHZH5MDTKEF6JFCAQHNCFXXWAKUOL623U4DQL",
+    "approveTx": "429bcb1491c77e556743b6bc1a525c90615dee4309a77c6c44e87c2a5ec72e61",
+    "burnTx": "6c266ee6a20024aecabef331401f4c41367e6336a7e479e2b3032f7682febf46",
+    "method": "deposit_for_burn",
+    "link": "https://stellar.expert/explorer/testnet/tx/6c266ee6a20024aecabef331401f4c41367e6336a7e479e2b3032f7682febf46"
+  },
+  "evm": {
+    "recipient": "0x95bF9a4775Fa676C9773f36A18a1d096b2F8Ffb5",
+    "mintTx": "0xc09c09906f6abe9eeb504cbd1bcf6f33f5de3c6ef40244bd875240e3392d2bc0",
+    "link": "https://explorer.testnet.arc.io/tx/0xc09c09906f6abe9eeb504cbd1bcf6f33f5de3c6ef40244bd875240e3392d2bc0",
+    "received6": "996068"
+  },
+  "iris": {
+    "status": "complete",
+    "forwardState": null,
+    "eventNonce": "0x726c4129d28642cff1166a595099be99427446d0d66caa92273759871755357b",
+    "decoded": {
+      "sourceDomain": "27",
+      "destinationDomain": "26",
+      "nonce": "0x726c4129d28642cff1166a595099be99427446d0d66caa92273759871755357b",
+      "sender": null,
+      "recipient": "0x8fe6b999dc680ccfdd5bf7eb0974218be2542daa",
+      "destinationCaller": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "minFinalityThreshold": "1000",
+      "finalityThresholdExecuted": "2000",
+      "messageBody": "0x000000015045cd5ec0729a768fd5ad02505852df4f028dce830e5ac52209ba48483b2f0100000000000000000000000095bf9a4775fa676c9773f36a18a1d096b2f8ffb500000000000000000000000000000000000000000000000000000000000f4240907182eab7218bfa7608fd73e4fd60e6a217c9288103b445bdec0551cbf6b74e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "decodedMessageBody": {
+        "burnToken": null,
+        "mintRecipient": "0x95bf9a4775fa676c9773f36a18a1d096b2f8ffb5",
+        "amount": "1000000",
+        "messageSender": null,
+        "maxFee": "0",
+        "feeExecuted": "0",
+        "expirationBlock": "0",
+        "hookData": null
+      },
+      "decodedCctpXMessageBody": null
+    }
+  },
+  "timingsSec": {
+    "burn": 10.881,
+    "burnToAttestOrForward": 6.242,
+    "endToEnd": 17.833
+  }
+}

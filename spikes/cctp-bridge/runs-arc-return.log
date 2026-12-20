@@ -1,0 +1,8 @@
+[17:57:39] fee quote {"finalityThreshold":2000,"minimumFee":0} -> maxFee 0 (6-dec)
+[17:57:42] arc approve 0x98a276dd8445bf774ca49decbcffab9872c0e2b9e1fa16705c2f6bc2eb653686
+[17:57:47] arc depositForBurnWithHook 0xf9f46c1207109c5657b16973122550c7546051f5e865d30cf771e5be68814b5a status=success https://explorer.testnet.arc.io/tx/0xf9f46c1207109c5657b16973122550c7546051f5e865d30cf771e5be68814b5a
+[17:57:47]   iris: status=complete forwardState=- (+0s)
+[17:57:47] attestation after 0s; calling mint_and_forward on Stellar
+[17:57:51] Stellar mint_and_forward 4f04769b691e331ba536f29c4a4344b311226893157dbc639029f5dae22fb584 https://stellar.expert/explorer/testnet/tx/4f04769b691e331ba536f29c4a4344b311226893157dbc639029f5dae22fb584
+[17:57:52] recipient GCIHDAXKW4QYX6TWBD6XHZH5MDTKEF6JFCAQHNCFXXWAKUOL623U4DQL USDC 16.0000000 -> 17.0000000
+[17:57:52] end-to-end 10.519s; record -> /home/krishna/stellar-orbit/spikes/cctp-bridge/runs/2026-12-19T17-57-52-586Z-arc-to-stellar.json
