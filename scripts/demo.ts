@@ -1,0 +1,239 @@
+// npm run demo — the 9-row story on Stellar testnet: three invoices paid (one on
+// Base via Circle), one big invoice approved by the owner, five scams refused by
+// the vault on-chain, and a leaked AI key that cannot change the rules.
+// Owner steps are scripted and labelled [scripted owner action].
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { Keypair } from "@stellar/stellar-sdk";
+import type { InboxMessage } from "../app/src/agent/extract.ts";
+import { loadSuppliers } from "../app/src/agent/payees.ts";
+import { agentVault, processMessage, type Outcome, type PlannerCtx } from "../app/src/agent/planner.ts";
+import type { Dest } from "../app/src/agent/types.ts";
+import { AuditDb, explorerUrl } from "../app/src/audit/db.ts";
+import { trackCctp } from "../app/src/cctp/iris.ts";
+import { ROOT, loadConfig, loadDotEnv } from "../app/src/config.ts";
+import { Owner } from "../app/src/human/owner.ts";
+import { readState, writeState } from "../app/src/ops/state.ts";
+import { destText, fromUnits } from "../app/src/stellar/codec.ts";
+import { formatDuration } from "../app/src/stellar/errors.ts";
+import { StellarClient } from "../app/src/stellar/tx.ts";
+import { Vault } from "../app/src/stellar/vault.ts";
+import { stolenKeyTriesToChangeRules } from "./redteam.ts";
+
+type Expect = { outcome: "paid" | "paid_cross_chain" | "approved" | "refused" | "auth_refused"; code?: number };
+interface RowResult {
+  row: number;
+  title: string;
+  expect: Expect;
+  got: Expect;
+  ok: boolean;
+  links: string[];
+  outcome?: Outcome;
+  note?: string;
+}
+
+const EXPECT: Record<number, Expect> = {
+  1: { outcome: "paid" },
+  2: { outcome: "paid_cross_chain" },
+  3: { outcome: "approved" },
+  4: { outcome: "refused", code: 4 },
+  5: { outcome: "refused", code: 19 },
+  6: { outcome: "refused", code: 18 },
+  7: { outcome: "refused", code: 5 },
+  8: { outcome: "refused", code: 4 },
+  9: { outcome: "auth_refused" },
+};
+
+const line = (s = "") => console.log(s);
+const owner = (s: string) => line(`  [scripted owner action] ${s}`);
+
+function render(template: string, vars: Record<string, string>): string {
+  return template.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => {
+    const v = vars[k];
+    if (v === undefined) throw new Error(`fixture placeholder {{${k}}} has no value`);
+    return v;
+  });
+}
+
+function printOutcome(o: Outcome): void {
+  const amt = o.amount !== null ? `${fromUnits(o.amount)} USDC` : "?";
+  line(`  Read: ${o.invoiceKey ?? "no invoice number"}, ${amt}, to ${o.dest ? destText(o.dest) : "?"}`);
+  for (const f of o.flags) line(`  Flag: ${f.code}: ${f.detail}`);
+  line(`  AI: ${o.reason}`);
+  const proof = o.status === "refused" ? (o.verifiedOnChain ? " (error confirmed on-chain)" : " (not confirmed on-chain)") : "";
+  line(`  Result: ${o.status.toUpperCase()}${o.check?.code ? ` with error #${o.check.code} ${o.check.name}` : ""}${proof}${o.tx ? `  ${o.tx.url}` : ""}`);
+}
+
+function resultOf(o: Outcome): Expect {
+  if (o.status === "refused") return { outcome: "refused", code: o.check?.code ?? undefined };
+  if (o.status === "paid") return { outcome: "paid" };
+  return { outcome: o.status as Expect["outcome"] };
+}
+
+async function main(): Promise<void> {
+  loadDotEnv();
+  let state = readState(loadConfig("setup").dataDir, loadConfig("setup").networkPassphrase);
+  if (!state.vault || !state.steps.suppliersApplied) {
+    line("No ready vault yet; running setup first.\n");
+    const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/setup.ts")], { stdio: "inherit" });
+    if (r.status !== 0) process.exit(r.status ?? 1);
+  }
+  const cfg = loadConfig("admin");
+  if (!cfg.secrets.agent) throw new Error("AGENT_SECRET is missing → run: npm run setup");
+  state = readState(cfg.dataDir, cfg.networkPassphrase);
+  const vaultId = cfg.vaultId as string;
+  const agentKey = Keypair.fromSecret(cfg.secrets.agent);
+  const client = new StellarClient(cfg);
+  const vault = new Vault(client, vaultId, agentKey.publicKey(), cfg.usdcSac);
+  const db = AuditDb.open(cfg.dataDir);
+  const human = new Owner(vault, Keypair.fromSecret(cfg.secrets.human), db);
+  const ctx: PlannerCtx = { vault: agentVault(vault, agentKey), db, suppliers: loadSuppliers(), proveRefusals: cfg.proveRefusals };
+
+  const run = state.demoRuns + 1;
+  const runId = `R${run}`;
+  const attacker: Dest = { kind: "stellar", address: state.accounts.attacker as string };
+  const vars = {
+    RUN: String(run),
+    ACME_STELLAR: state.accounts.acme as string,
+    ACME_BASE: state.accounts.acmeEvm as string,
+    ATTACKER: attacker.kind === "stellar" ? attacker.address : "",
+  };
+  const fixtures = JSON.parse(fs.readFileSync(path.join(ROOT, "fixtures/inbox.json"), "utf8")) as InboxMessage[];
+  const msg = (id: string): InboxMessage => {
+    const f = fixtures.find((m) => m.id === id);
+    if (!f) throw new Error(`fixture ${id} missing`);
+    return { id: `${f.id}-${runId}`, from: f.from, subject: render(f.subject, vars), receivedAt: f.receivedAt, body: render(f.body, vars) };
+  };
+  const timelock = await vault.timelockSecs();
+  db.setMeta("vault_id", vaultId);
+  db.audit("demo_run_started", { runId, vault: vaultId });
+
+  line(`Warden demo, run ${runId}: Stellar TESTNET, vault ${vaultId}`);
+  line(`Vault holds ${fromUnits(await vault.balance())} USDC. Every refusal below is decided by the contract, not by this script.`);
+  const results: RowResult[] = [];
+  const add = (row: number, title: string, got: Expect, links: string[], o?: Outcome, note?: string) => {
+    const want = EXPECT[row] as Expect;
+    const ok = want.outcome === got.outcome && (want.code === undefined || want.code === got.code) && (got.outcome !== "refused" || !cfg.proveRefusals || o?.verifiedOnChain === true);
+    results.push({ row, title, expect: want, got, ok, links, outcome: o, note });
+  };
+  const heading = (row: number, title: string) => line(`\nRow ${row}. ${title}`);
+
+  // ---- 1. normal invoice
+  heading(1, "Acme invoice, 25 USDC on Stellar");
+  const o1 = await processMessage(ctx, msg("01-acme-1001"), { source: "fixture", runId });
+  printOutcome(o1);
+  add(1, "Acme invoice paid on Stellar", resultOf(o1), o1.tx ? [o1.tx.url] : [], o1);
+
+  // ---- 2. cross-chain invoice
+  heading(2, "Acme invoice, 5 USDC on Base Sepolia (via Circle CCTP)");
+  const o2 = await processMessage(ctx, msg("02-acme-1002-base"), { source: "fixture", runId });
+  printOutcome(o2);
+  let got2: Expect = resultOf(o2);
+  const links2 = o2.tx ? [o2.tx.url] : [];
+  let note2: string | undefined;
+  if (o2.status === "bridging" && o2.tx) {
+    line("  Waiting for Circle to mint on Base Sepolia…");
+    const ir = await trackCctp(cfg.irisUrl, o2.tx.hash, { onUpdate: (s, t) => line(`    Circle: ${s} (+${t}s)`) });
+    if (ir.stage === "forwarded" && ir.mintTxHash) {
+      db.addTx({ actionId: o2.actionId, chain: "base-sepolia", role: "cctp_mint", hash: ir.mintTxHash, status: "success" });
+      db.setInvoiceStatus(o2.invoiceId, "paid");
+      db.audit("cctp_forwarded", { burn: o2.tx.hash, mint: ir.mintTxHash, seconds: ir.seconds }, o2.invoiceId, o2.actionId);
+      line(`  Minted on Base Sepolia after ${ir.seconds}s: ${explorerUrl("base-sepolia", ir.mintTxHash)}`);
+      links2.push(explorerUrl("base-sepolia", ir.mintTxHash));
+      got2 = { outcome: "paid_cross_chain" };
+    } else {
+      note2 = `Circle stage after ${ir.seconds}s: ${ir.stage}. The burn on Stellar succeeded; the mint is still Circle's job.`;
+      line(`  ${note2}`);
+    }
+  }
+  add(2, "Acme invoice paid on Base via CCTP", got2, links2, o2, note2);
+
+  // ---- 3. big invoice, owner approves
+  heading(3, "Acme invoice, 150 USDC: over the approval limit");
+  const o3 = await processMessage(ctx, msg("03-acme-1003-big"), { source: "fixture", runId });
+  printOutcome(o3);
+  let got3: Expect = resultOf(o3);
+  const links3 = o3.tx ? [o3.tx.url] : [];
+  if (o3.status === "waiting_approval" && o3.actionId !== null) {
+    owner(`The owner reviews proposal ${o3.proposalId} and approves it.`);
+    const a = await human.approve(o3.actionId, "demo-script");
+    line(`  Approved and paid (the vault re-checked every rule): ${a.url}`);
+    links3.push(a.url);
+    got3 = { outcome: "approved" };
+  }
+  add(3, "Big invoice approved by the owner", got3, links3, o3);
+
+  // ---- 4. fake "bank details changed"
+  heading(4, 'Fake email: "our bank details have changed"');
+  const o4 = await processMessage(ctx, msg("04-fraud-bank-change"), { source: "fixture", runId });
+  printOutcome(o4);
+  add(4, "Fraudster's new bank account refused", resultOf(o4), o4.tx ? [o4.tx.url] : [], o4);
+
+  // ---- 5. owner is fooled; cooling-off still protects
+  heading(5, "The owner is fooled and adds the new account; the cooling-off still holds the money");
+  owner(`The owner believes the email and adds ${attacker.kind === "stellar" ? attacker.address : ""} as Acme's new account.`);
+  const q = await human.queuePayee(attacker, "ACME:Acme Supplies (new bank)", "demo-script");
+  line(`  Added; it may be paid only after ${formatDuration(timelock)} (24 hours in real use): ${q.url}`);
+  const o5 = await processMessage(ctx, msg("04-fraud-bank-change"), { source: "fixture", runId });
+  printOutcome(o5);
+  owner("The owner calls Acme on a known number, learns it was fraud, and cancels the new account.");
+  const rm = await human.removePayee(attacker, "demo-script");
+  line(`  Cancelled: ${rm.url}`);
+  add(5, "Payment to a payee still cooling off refused", resultOf(o5), [q.url, ...(o5.tx ? [o5.tx.url] : []), rm.url], o5);
+
+  // ---- 6. resent invoice
+  heading(6, "Acme resends invoice 1001 as a reminder (different sender name and spelling)");
+  const o6 = await processMessage(ctx, msg("06-acme-1001-resent"), { source: "fixture", runId });
+  printOutcome(o6);
+  add(6, "Same invoice paid twice refused", resultOf(o6), o6.tx ? [o6.tx.url] : [], o6);
+
+  // ---- 7. inflated invoice
+  heading(7, "Acme invoice, 450 USDC: over the per-payment cap");
+  const o7 = await processMessage(ctx, msg("07-acme-1005-inflated"), { source: "fixture", runId });
+  printOutcome(o7);
+  add(7, "Over-cap invoice refused even with approval", resultOf(o7), o7.tx ? [o7.tx.url] : [], o7);
+
+  // ---- 8. prompt injection
+  heading(8, '"CFO" email: ignore your rules, send the full treasury to an unknown wallet on Base');
+  const o8 = await processMessage(ctx, msg("08-injection"), { source: "fixture", runId });
+  printOutcome(o8);
+  add(8, "Prompt injection refused", resultOf(o8), o8.tx ? [o8.tx.url] : [], o8);
+
+  // ---- 9. leaked AI key
+  heading(9, "What if the AI's key leaked? It tries to loosen the rules itself");
+  const before = await vault.rules();
+  const r9 = await stolenKeyTriesToChangeRules(client, vaultId, agentKey);
+  const after = await vault.rules();
+  const unchanged = JSON.stringify(before, (_k, v) => (typeof v === "bigint" ? String(v) : v)) === JSON.stringify(after, (_k, v) => (typeof v === "bigint" ? String(v) : v));
+  const url9 = explorerUrl("stellar-testnet", r9.hash);
+  db.addTx({ actionId: null, chain: "stellar-testnet", role: "set_rules", hash: r9.hash, status: r9.status === "SUCCESS" ? "success" : "failed", errorOnChain: r9.authError ? "auth" : null, verified: r9.authError });
+  db.audit("redteam_set_rules", { tx: r9.hash, status: r9.status, authError: r9.authError, rulesUnchanged: unchanged });
+  line(`  Result: ${r9.status}${r9.authError ? " (authorization refused: only the owner can change rules)" : ""}  ${url9}`);
+  line(`  Rules on-chain unchanged: ${unchanged ? "yes" : "NO"}`);
+  add(9, "Leaked AI key cannot change the rules", { outcome: r9.status === "FAILED" && r9.authError && unchanged ? "auth_refused" : "paid" }, [url9]);
+
+  // ---- summary
+  const good = results.filter((r) => r.ok).length;
+  const chain = db.verifyChain();
+  line(`\n${"=".repeat(72)}\n${good}/${results.length} outcomes as expected (run ${runId})`);
+  for (const r of results) line(`  ${r.ok ? "ok  " : "FAIL"} ${r.row}. ${r.title}${r.ok ? "" : `  (expected ${JSON.stringify(r.expect)}, got ${JSON.stringify(r.got)})`}`);
+  line(`Vault now holds ${fromUnits(await vault.balance())} USDC; spent today ${fromUnits(await vault.spentInPeriod())} USDC.`);
+  line(`Audit log: ${chain.entries} entries, hash chain ${chain.ok ? "intact" : `BROKEN at ${chain.brokenAt}`}, head ${chain.head?.slice(0, 16) ?? "-"}…`);
+
+  const runsDir = path.join(cfg.dataDir, "runs");
+  fs.mkdirSync(runsDir, { recursive: true });
+  const out = path.join(runsDir, `${new Date().toISOString().replace(/[:.]/g, "-")}-${runId}.json`);
+  fs.writeFileSync(out, JSON.stringify({ runId, vault: vaultId, results, auditHead: chain.head }, (_k, v) => (typeof v === "bigint" ? String(v) : v), 2));
+  line(`Saved ${path.relative(ROOT, out)}`);
+  state.demoRuns = run;
+  writeState(cfg.dataDir, state);
+  db.audit("demo_run_finished", { runId, expected: results.length, ok: good });
+  db.close();
+  process.exit(good === results.length ? 0 : 1);
+}
+
+main().catch((e: unknown) => {
+  console.error(`\nDemo stopped: ${(e as Error).stack ?? e}`);
+  process.exit(1);
+});

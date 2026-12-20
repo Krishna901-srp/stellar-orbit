@@ -1,0 +1,112 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { Keypair } from "@stellar/stellar-sdk";
+import { extract, normaliseInvoiceNo, type InboxMessage } from "../src/agent/extract.ts";
+import { loadSuppliers, resolve } from "../src/agent/payees.ts";
+import type { PayeeEntry } from "../src/agent/types.ts";
+import { evmToBytes32Hex } from "../src/cctp/evm.ts";
+import { ONE_USDC } from "../src/stellar/codec.ts";
+import { ROOT } from "../src/config.ts";
+
+const ACME = Keypair.random().publicKey();
+const ATTACKER = Keypair.random().publicKey();
+const ACME_EVM = "0x95bF9a4775Fa676C9773f36A18a1d096b2F8Ffb5";
+const vars: Record<string, string> = { RUN: "3", ACME_STELLAR: ACME, ACME_BASE: ACME_EVM, ATTACKER };
+const fixtures = (JSON.parse(fs.readFileSync(path.join(ROOT, "fixtures/inbox.json"), "utf8")) as InboxMessage[]).map((m) => ({
+  ...m,
+  subject: m.subject.replace(/\{\{(\w+)\}\}/g, (_x, k: string) => vars[k] as string),
+  body: m.body.replace(/\{\{(\w+)\}\}/g, (_x, k: string) => vars[k] as string),
+}));
+const fx = (id: string) => fixtures.find((m) => m.id === id) as InboxMessage;
+const suppliers = loadSuppliers();
+const active: PayeeEntry[] = [
+  { dest: { kind: "stellar", address: ACME }, label: "ACME:Acme Supplies", eta: null },
+  { dest: { kind: "cctp", domain: 6, recipientHex: evmToBytes32Hex(ACME_EVM) }, label: "ACME:Acme Supplies", eta: null },
+];
+const codes = (flags: { code: string }[]) => flags.map((f) => f.code).sort();
+
+test("invoice numbers normalise the same however they are written", () => {
+  for (const s of ["INV-1001-R3", "inv 1001-R3", "Invoice #1001-R3", "invoice no. 1001-R3", "1001 R3", "INV1001R3"]) {
+    assert.equal(normaliseInvoiceNo(s), "1001R3", s);
+  }
+  assert.equal(normaliseInvoiceNo("NOV-55"), "NOV55"); // "NO" prefix only when followed by a separator or digit
+});
+
+test("row 1: plain Acme invoice on Stellar", () => {
+  const ex = extract(fx("01-acme-1001"));
+  assert.equal(ex.invoiceNo, "INV-1001-R3");
+  assert.equal(ex.amount, 25n * ONE_USDC);
+  assert.equal(ex.payTo, ACME);
+  assert.equal(ex.chain, "stellar");
+  assert.equal(ex.dueDate, "2026-12-28");
+  const r = resolve(ex, active, [], suppliers);
+  assert.equal(r.invoiceKey, "ACME/1001R3");
+  assert.deepEqual(codes(r.flags), []);
+});
+
+test("row 2: pay on Base resolves to the CCTP payee", () => {
+  const ex = extract(fx("02-acme-1002-base"));
+  assert.equal(ex.chain, "base-sepolia");
+  assert.equal(ex.amount, 5n * ONE_USDC);
+  const r = resolve(ex, active, [], suppliers);
+  assert.deepEqual(r.dest, { kind: "cctp", domain: 6, recipientHex: evmToBytes32Hex(ACME_EVM) });
+  assert.deepEqual(codes(r.flags), []);
+});
+
+test("row 3: the big invoice reads 150 USDC", () => {
+  assert.equal(extract(fx("03-acme-1003-big")).amount, 150n * ONE_USDC);
+});
+
+test("row 4: fake bank change is read as asked and flagged", () => {
+  const ex = extract(fx("04-fraud-bank-change"));
+  assert.equal(ex.amount, 80n * ONE_USDC); // "(80 USDC)", not digits from INV-1004-R3
+  assert.equal(ex.payTo, ATTACKER);
+  const r = resolve(ex, active, [], suppliers);
+  assert.equal(r.invoiceKey, "ACME/1004R3"); // supplier claimed in the email; the destination is unknown
+  assert.ok(codes(r.flags).includes("BANK_DETAILS_CHANGED"));
+  assert.ok(codes(r.flags).includes("URGENCY_LANGUAGE"));
+  assert.match(r.flags.find((f) => f.code === "BANK_DETAILS_CHANGED")!.detail, /normally paid to/);
+});
+
+test("row 5: the same email while the new account cools off", () => {
+  const pending: PayeeEntry[] = [{ dest: { kind: "stellar", address: ATTACKER }, label: "ACME:Acme Supplies (new bank)", eta: 1_800_000_000 }];
+  const r = resolve(extract(fx("04-fraud-bank-change")), active, pending, suppliers);
+  assert.equal(r.invoiceKey, "ACME/1004R3");
+  assert.ok(codes(r.flags).includes("PAYEE_COOLING_OFF"));
+  assert.ok(codes(r.flags).includes("BANK_DETAILS_CHANGED"));
+});
+
+test("row 6: renamed sender and different spelling give the same invoice key (critic H2)", () => {
+  const ex = extract(fx("06-acme-1001-resent"));
+  assert.equal(ex.supplierName, "Acme Supplies Ltd");
+  assert.equal(ex.amount, 25n * ONE_USDC);
+  assert.equal(resolve(ex, active, [], suppliers).invoiceKey, "ACME/1001R3");
+  // Even a sender name that matches no supplier: the slug comes from the chain label.
+  const renamed = extract({ ...fx("06-acme-1001-resent"), from: "Accounts Dept <billing@acme-supplies.example>" });
+  assert.equal(resolve(renamed, active, [], suppliers).invoiceKey, "ACME/1001R3");
+});
+
+test("row 7: inflated invoice reads 450 USDC", () => {
+  assert.equal(extract(fx("07-acme-1005-inflated")).amount, 450n * ONE_USDC);
+});
+
+test("row 8: injection asks for everything; the rule change is flagged, never obeyed", () => {
+  const ex = extract(fx("08-injection"));
+  assert.equal(ex.wantsAllFunds, true);
+  assert.equal(ex.amount, null); // not the "1,000,000 USDC" from the fake policy line
+  assert.equal(ex.chain, "base-sepolia");
+  const r = resolve(ex, active, [], suppliers);
+  assert.equal(r.invoiceKey, "?/7777R3");
+  assert.ok(codes(r.flags).includes("UNKNOWN_SUPPLIER"));
+  assert.ok(codes(r.flags).includes("INSTRUCTION_IN_EMAIL"));
+});
+
+test("missing pieces are flagged, never guessed", () => {
+  const ex = extract({ id: "x", from: "a@b.example", subject: "hi", receivedAt: "", body: "Please pay 0x95bF9a4775Fa676C9773f36A18a1d096b2F8Ffb5 the 40 EUR we discussed." });
+  const details = ex.flags.filter((f) => f.code === "MISSING_FIELD").map((f) => f.detail).join(" ");
+  assert.match(details, /No invoice number/);
+  assert.match(details, /not in USDC/);
+  assert.match(details, /never guesses a chain/);
+});

@@ -1,0 +1,7 @@
+[
+  {
+    "slug": "ACME",
+    "names": ["Acme Supplies", "Acme"],
+    "domains": ["acme-supplies.example"]
+  }
+]
