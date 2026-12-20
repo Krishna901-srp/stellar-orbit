@@ -37,7 +37,7 @@ Takes about 5 minutes the first time. Run it again and it reuses the vault, so o
 
     cp .env.example .env     # optional; setup creates .env if it is missing
     npm run setup            # keys, test USDC, vault, rules, demo supplier (about 2 minutes)
-    npm run demo             # the 9-step story (about 2 minutes)
+    npm run demo             # the 9-step story (about 2 minutes; runs setup first if there is no vault yet)
     npm run dashboard        # the dashboard, at the link it prints (127.0.0.1:4402 by default)
     npm run proof            # turn the latest correct demo run into proof/latest.json and docs/PROOF.md
     npm run renew            # keep the vault's storage alive on testnet for 60 days (safe to repeat)
