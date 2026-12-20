@@ -1,0 +1,15 @@
+{
+  "vault": "CAQOMTF4ZCDN27GUUFLXR4KQE7EJ7RR2QGKAULZW7BI4OITQHTWRVHNU",
+  "runId": "MXVEEV9F",
+  "mode": "pay",
+  "results": [
+    {
+      "name": "pay Acme 25 USDC invoice ACME-MXVEEV9F-1001",
+      "rule": "allowed",
+      "hash": "c57f0c00cd4d0e28863e387d715f6316339293086aa1b6a7c55ba9ffc869e782",
+      "status": "SUCCESS",
+      "ledger": 6344087,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/c57f0c00cd4d0e28863e387d715f6316339293086aa1b6a7c55ba9ffc869e782"
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+ℹ️  CARGO_BUILD_RUSTFLAGS=--remap-path-prefix=/home/krishna/.cargo/registry/src= SOROBAN_SDK_BUILD_SYSTEM_SUPPORTS_SPEC_SHAKING_V2=1 STELLAR_CLI_VERSION=30.1.0 cargo rustc --manifest-path=Cargo.toml --crate-type=cdylib --target=wasm32v1-none --release
+   Compiling warden-vault v0.1.0 (/home/krishna/stellar-orbit/spikes/policy-contract/vault)
+    Finished `release` profile [optimized] target(s) in 4.62s
+ℹ️  Build Summary:
+    Wasm File: /home/krishna/stellar-orbit/spikes/toolchain/hello/target/wasm32v1-none/release/warden_vault.wasm (22082 bytes optimized (original size was 26840 bytes))
+    Wasm Hash: bd3a47ee2d9d8aa27a90edbfe8fea140f28c107db940c709f0a69bbda3918fa6
+    Wasm Size: 22082 bytes optimized (original size was 26840 bytes)
+    Exported Functions: 25 found
+      • __constructor
+      • apply_allow
+      • apply_rules
+      • approve
+      • check
+      • get_admin
+      • get_agent
+      • get_allowlist
+      • get_pending_allow
+      • get_pending_rules
+      • get_proposal
+      • get_rules
+      • invoice_paid
+      • is_paused
+      • pay
+      • propose
+      • queue_allow
+      • reject
+      • remove_allow
+      • set_agent
+      • set_cctp
+      • set_paused
+      • set_rules
+      • spent_in_period
+      • withdraw
+✅ Build Complete
+
+
+real	0m5.454s
+user	0m2.361s
+sys	0m0.351s

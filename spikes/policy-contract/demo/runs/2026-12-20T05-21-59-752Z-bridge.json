@@ -1,0 +1,20 @@
+{
+  "vault": "CAQOMTF4ZCDN27GUUFLXR4KQE7EJ7RR2QGKAULZW7BI4OITQHTWRVHNU",
+  "runId": "MXVEF6M4",
+  "mode": "bridge",
+  "results": [
+    {
+      "name": "pay Acme on Base Sepolia 5 USDC invoice ACME-MXVEF6M4-1002",
+      "rule": "allowed (CCTP forwarding)",
+      "hash": "4b11c0885dab46aedba6b792cc90b7a9b98c287114b218261efc4adf609ba29d",
+      "status": "SUCCESS",
+      "ledger": 6344090,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/4b11c0885dab46aedba6b792cc90b7a9b98c287114b218261efc4adf609ba29d",
+      "iris": {
+        "status": "complete",
+        "forwardState": "CONFIRMED",
+        "forwardTxHash": "0x4bf881d677430c5a8d6998c5f113e43b1f6cb4aa164e2e022e1d4abbd4001c60"
+      }
+    }
+  ]
+}
