@@ -17,6 +17,7 @@
     "redteam": "node scripts/redteam.ts",
     "proof": "node --disable-warning=ExperimentalWarning scripts/proof.ts",
     "verify": "node --disable-warning=ExperimentalWarning scripts/verify.ts",
+    "renew": "node --disable-warning=ExperimentalWarning scripts/renew.ts",
     "test": "node --disable-warning=ExperimentalWarning --test \"app/test/**/*.test.ts\"",
     "test:contract": "cargo test",
     "test:live": "node --disable-warning=ExperimentalWarning --test --test-concurrency=1 \"app/test-live/**/*.test.ts\"",

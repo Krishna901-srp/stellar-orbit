@@ -110,7 +110,7 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 
 ## Tests
 
-    npm test               # 67 app tests, offline
+    npm test               # 68 app tests, offline
     npm run typecheck
     npm run test:contract  # 45 contract tests (needs Rust)
 
@@ -125,6 +125,7 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 - The cross-chain fee setting (`set_cctp`) changes at once, without a cooling-off. It cannot change where money goes.
 - Circle keeps up to 0.06 USDC of each cross-chain payment as its fee.
 - Cross-chain payments go to Base Sepolia in the demo.
+- Soroban storage expires unless renewed. The vault renews itself for 30 days on every payment, and `npm run renew` extends it to 60 days with no payments.
 - A testnet reset deletes the vault and makes old links stop working. `npm start` deploys a new vault, and `npm run demo && npm run proof` makes fresh proof.
 
 ## Built with AI assistance
