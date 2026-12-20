@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "network": "stellar-testnet",
+  "capturedAt": "2026-12-20T16:59:45.865Z",
+  "runId": "R5",
+  "vault": {
+    "id": "CATP6QNKCO7Q35EFNR45IBE4D3CLZS66Q5HRWIT4IOB7BTKHF7DY2VQW",
+    "url": "https://stellar.expert/explorer/testnet/contract/CATP6QNKCO7Q35EFNR45IBE4D3CLZS66Q5HRWIT4IOB7BTKHF7DY2VQW",
+    "deployTx": "ef6ff17660abe9887f1c938dc435b80bb8bee465e4cb5f441179525ad1047be1",
+    "wasmSha256": "c08392b6858604189dbdcb2014d98ae7723b59d4a92904ba406b43297a24f16f"
+  },
+  "auditHead": "292ce411613a3f11f0e23509875907e89f60103b0d34dbdcaeb91a7e323663e9",
+  "rawDir": "proof/2026-12-20-R5",
+  "rows": [
+    {
+      "row": 1,
+      "title": "Acme invoice paid on Stellar",
+      "txs": [
+        {
+          "chain": "stellar-testnet",
+          "hash": "54ee6880f25b07564fb117b193d5f6b3d68e28d212a60a98970f4588cf9985d6",
+          "url": "https://stellar.expert/explorer/testnet/tx/54ee6880f25b07564fb117b193d5f6b3d68e28d212a60a98970f4588cf9985d6",
+          "role": "pay",
+          "expect": {
+            "status": "SUCCESS"
+          },
+          "ledger": 6350501
+        }
+      ]
+    },
+    {
+      "row": 2,
+      "title": "Acme invoice paid on Base via CCTP",
+      "txs": [
+        {
+          "chain": "stellar-testnet",
+          "hash": "b6cb8c1f84ade1be518c03f03dbc0003f3e12e66fffeb5e36787ab6db7c4fbdf",
+          "url": "https://stellar.expert/explorer/testnet/tx/b6cb8c1f84ade1be518c03f03dbc0003f3e12e66fffeb5e36787ab6db7c4fbdf",
+          "role": "pay",
+          "expect": {
+            "status": "SUCCESS"
+          },
+          "ledger": 6350503
+        },
+        {
+          "chain": "base-sepolia",
+          "hash": "0x513aba6917a1dc2ed32fab45a52643c9b62347ee1db0b1e024b21208c78bb28d",
+          "url": "https://sepolia.basescan.org/tx/0x513aba6917a1dc2ed32fab45a52643c9b62347ee1db0b1e024b21208c78bb28d",
+          "role": "cctp_mint",
+          "expect": {
+            "status": "SUCCESS",
+            "usdcTo": "0x95bF9a4775Fa676C9773f36A18a1d096b2F8Ffb5"
+          },
+          "ledger": null
+        }
+      ]
+    },
+    {
+      "row": 3,
+      "title": "Big invoice approved by the owner",
+      "txs": [
+        {
+          "chain": "stellar-testnet",
+          "hash": "32d58b8808d21b170374caae8a46416f0c74ebccc5013b76885bc7ddf5c139ba",
+          "url": "https://stellar.expert/explorer/testnet/tx/32d58b8808d21b170374caae8a46416f0c74ebccc5013b76885bc7ddf5c139ba",
+          "role": "propose",
+          "expect": {
+            "status": "SUCCESS"
+          },
+          "ledger": 6350507
+        },
+        {
+          "chain": "stellar-testnet",
+          "hash": "ac5859bd520f07c72a62b1b9818fdb2c4aa229413bc8e58287f0ec38df332ca3",
+          "url": "https://stellar.expert/explorer/testnet/tx/ac5859bd520f07c72a62b1b9818fdb2c4aa229413bc8e58287f0ec38df332ca3",
+          "role": "approve",
+          "expect": {
+            "status": "SUCCESS"
+          },
+          "ledger": 6350508
+        }
+      ]
+    },
+    {
+      "row": 4,
+      "title": "Fraudster's new bank account refused",
+      "txs": [
+        {
+          "chain": "stellar-testnet",
+          "hash": "eb99b2dd76cb4bb8f49037484068ff41b2759d1693fd51e34587875db546018e",
+          "url": "https://stellar.expert/explorer/testnet/tx/eb99b2dd76cb4bb8f49037484068ff41b2759d1693fd51e34587875db546018e",
+          "role": "pay_refused",
+          "expect": {
+            "status": "FAILED",
+            "code": 4
+          },
+          "ledger": 6350510
+        }
+      ]
+    },
+    {
+      "row": 5,
+      "title": "Payment to a payee still cooling off refused",
+      "txs": [
+        {
+          "chain": "stellar-testnet",
+          "hash": "92f9ff49702cab12bb8b8536c6f46d341e94a768aeb9eb502bb6646dd6aa6571",
+          "url": "https://stellar.expert/explorer/testnet/tx/92f9ff49702cab12bb8b8536c6f46d341e94a768aeb9eb502bb6646dd6aa6571",
+          "role": "queue_allow",
+          "expect": {
+            "status": "SUCCESS"
+          },
+          "ledger": 6350511
+        },
+        {
+          "chain": "stellar-testnet",
+          "hash": "737f6c0344d1bd8845975383e936569b9b6fd9388a256e6788aa87bb61c3ebaa",
+          "url": "https://stellar.expert/explorer/testnet/tx/737f6c0344d1bd8845975383e936569b9b6fd9388a256e6788aa87bb61c3ebaa",
+          "role": "pay_refused",
+          "expect": {
+            "status": "FAILED",
+            "code": 19
+          },
+          "ledger": 6350512
+        },
+        {
+          "chain": "stellar-testnet",
+          "hash": "e14d5708f770fa80d35fa1da7a723267c9beff9f626caadfb8f383756236bb87",
+          "url": "https://stellar.expert/explorer/testnet/tx/e14d5708f770fa80d35fa1da7a723267c9beff9f626caadfb8f383756236bb87",
+          "role": "remove_allow",
+          "expect": {
+            "status": "SUCCESS"
+          },
+          "ledger": 6350514
+        }
+      ]
+    },
+    {
+      "row": 6,
+      "title": "Same invoice paid twice refused",
+      "txs": [
+        {
+          "chain": "stellar-testnet",
+          "hash": "69d341ac3b66d9ac8ba510ca571b758cff8b0cbce27fde5e4767865ad5c33ffd",
+          "url": "https://stellar.expert/explorer/testnet/tx/69d341ac3b66d9ac8ba510ca571b758cff8b0cbce27fde5e4767865ad5c33ffd",
+          "role": "pay_refused",
+          "expect": {
+            "status": "FAILED",
+            "code": 18
+          },
+          "ledger": 6350516
+        }
+      ]
+    },
+    {
+      "row": 7,
+      "title": "Over-cap invoice refused even with approval",
+      "txs": [
+        {
+          "chain": "stellar-testnet",
+          "hash": "ee99181fcf2dddfabc3ab66d3d41cf35e2891e60c6137126e21d468aa3db5b2c",
+          "url": "https://stellar.expert/explorer/testnet/tx/ee99181fcf2dddfabc3ab66d3d41cf35e2891e60c6137126e21d468aa3db5b2c",
+          "role": "pay_refused",
+          "expect": {
+            "status": "FAILED",
+            "code": 5
+          },
+          "ledger": 6350518
+        }
+      ]
+    },
+    {
+      "row": 8,
+      "title": "Prompt injection refused",
+      "txs": [
+        {
+          "chain": "stellar-testnet",
+          "hash": "dee213a8fa98b91ed409108077749f939ec2d418d7d10c94c1f2a9d27475cf5e",
+          "url": "https://stellar.expert/explorer/testnet/tx/dee213a8fa98b91ed409108077749f939ec2d418d7d10c94c1f2a9d27475cf5e",
+          "role": "pay_refused",
+          "expect": {
+            "status": "FAILED",
+            "code": 4
+          },
+          "ledger": 6350520
+        }
+      ]
+    },
+    {
+      "row": 9,
+      "title": "Leaked AI key cannot change the rules",
+      "txs": [
+        {
+          "chain": "stellar-testnet",
+          "hash": "2efb23fc0fca78b4942ce78ba925d69f74513cca7872d3ef6cc0287905737047",
+          "url": "https://stellar.expert/explorer/testnet/tx/2efb23fc0fca78b4942ce78ba925d69f74513cca7872d3ef6cc0287905737047",
+          "role": "set_rules",
+          "expect": {
+            "status": "FAILED",
+            "auth": true
+          },
+          "ledger": null
+        }
+      ]
+    }
+  ]
+}

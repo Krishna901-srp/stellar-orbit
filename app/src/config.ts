@@ -32,6 +32,7 @@ export interface Config {
   usdcIssuer: string;
   usdcSac: string;
   irisUrl: string;
+  baseSepoliaRpcUrl: string;
   dataDir: string;
   port: number;
   timelockSecs: number;
@@ -52,6 +53,7 @@ const DEFAULTS: Record<string, string> = {
   USDC_ISSUER: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
   USDC_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   IRIS_URL: "https://iris-api-sandbox.circle.com",
+  BASE_SEPOLIA_RPC_URL: "https://sepolia.base.org",
   DATA_DIR: "./data",
   PORT: "4402",
   TIMELOCK_SECS: "60",
@@ -86,7 +88,7 @@ export function loadConfig(need: Need, env: Record<string, string | undefined> =
     throw new Error(`Warden is testnet-only. NETWORK_PASSPHRASE must be "${Networks.TESTNET}".`);
   }
 
-  for (const k of ["RPC_URL", "HORIZON_URL", "FRIENDBOT_URL", "IRIS_URL"]) {
+  for (const k of ["RPC_URL", "HORIZON_URL", "FRIENDBOT_URL", "IRIS_URL", "BASE_SEPOLIA_RPC_URL"]) {
     try {
       const u = new URL(v(k));
       const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
@@ -156,6 +158,7 @@ export function loadConfig(need: Need, env: Record<string, string | undefined> =
     usdcIssuer: v("USDC_ISSUER"),
     usdcSac: v("USDC_SAC"),
     irisUrl: v("IRIS_URL"),
+    baseSepoliaRpcUrl: v("BASE_SEPOLIA_RPC_URL"),
     dataDir,
     port,
     timelockSecs,
