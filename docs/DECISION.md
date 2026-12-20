@@ -2,6 +2,20 @@
 
 Written for Krishna, 20 Dec 2026.
 
+## What we're building and how (after the architecture review, 20 Dec afternoon)
+
+**What:** an AI clerk that pays supplier invoices in USDC, on Stellar or on another blockchain (Base), and can't be tricked into paying a fraudster. The money sits in a Stellar contract (the "vault") that checks every payment against your rules. The AI can only *ask* the vault to pay; it can't change the rules or the supplier list.
+
+**How a judge will see it:** they download the project and type one command (`npm start`). In about two minutes it makes fresh test accounts, gets free test money, sets up its own vault, adds a supplier, and plays a 9-step story: three invoices paid (one across chains), one big one approved by "you", then five tricks refused by the blockchain — a fake "new bank details" email, the same fake account during its waiting period, a resent invoice, an inflated invoice, and an email telling the AI to ignore its rules — plus a "stolen AI key" that can't change the rules. Then a simple web page shows every invoice, what the AI decided and why, and links to each transaction. A "try to trick it" box lets the judge type their own scam.
+
+**What changed after the review:** five design agents planned the parts, and a reviewer checked them. The reviewer found real problems — two demo steps that would silently not happen, a way to sneak a duplicate invoice past the check, a way a stolen AI key could lock you out of the vault, an unprotected web route, and about 1.5× too much work for the time we have. All are fixed in the design (`ARCHITECTURE.md` §10), and we cut the extras: no optional AI model for now, no Telegram, rules are changed by a command instead of a web form, and simpler error recovery.
+
+**One correction you should know about:** this morning I told you four refused payments were proven on-chain. They had actually failed on a signature mix-up in my script, before our rules ran. A design agent caught it; I fixed the script, re-ran them, and now each one shows our rule's number on-chain (details and new transaction IDs in `RESEARCH.md`).
+
+**Plan:** core story working from the command line by 22 Dec, web page 24–25 Dec, README and proof 26 Dec, video 27 Dec, submit 28 Dec (`BUILD_PLAN.md`).
+
+---
+
 ## The decision: GO, narrowed
 
 We build **Warden, an AI accounts-payable clerk that can't be tricked into paying a fraudster.**
@@ -14,7 +28,7 @@ The old pitch was "an AI treasury with spending limits". The organizers suggeste
 
 Invoice fraud is a real, expensive, well-known problem for businesses. Nobody we found is building for it. Two rules make us different:
 
-1. **Cooling-off for new or changed bank details.** A new payee must wait (24 hours in real life, 5 minutes in the demo) before it can be paid. A fraudster's "new account" can't be paid the same day, which gives a human time to notice.
+1. **Cooling-off for new or changed bank details.** A new payee must wait (24 hours in real life, 1 minute in the demo) before it can be paid. A fraudster's "new account" can't be paid the same day, which gives a human time to notice.
 2. **The same invoice can't be paid twice.** The vault remembers every invoice number it has paid.
 
 Plus the usual safety limits: a daily limit, a maximum per payment, a minimum balance that is never touched, and your approval for big payments.

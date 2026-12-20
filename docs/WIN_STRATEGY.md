@@ -1,5 +1,7 @@
 # Warden — win strategy (WINNING.md, updated after research)
 
+> Updated 20 Dec after Phase 2: scope and cuts now follow `ARCHITECTURE.md` and `BUILD_PLAN.md`. Telegram (#9) and the LLM path are out; rules are edited by CLI.
+
 Judging: **Working product 30 · Innovation 25 · Market fit 25 · Code quality 20.** ~500 entries, top 10 paid. Judges clone, run, and check on-chain proof. Most entries won't run.
 
 ## The one-line pitch
@@ -21,7 +23,7 @@ Judging: **Working product 30 · Innovation 25 · Market fit 25 · Code quality 
 | # | Item | Points it earns | Status | Est. hours left |
 |---|---|---|---|---|
 | 1 | **One command runs everything for a judge** — fresh testnet keys, Friendbot, XLM→USDC swap, deploy vault, run the scenario. No faucet, no paid AI key. | Working 30 | Pieces proven separately | 4 |
-| 2 | **The fraud moment**: fake "bank details changed" email → AI tries → chain refuses (FAILED tx) → dashboard shows "Blocked by your rule: *new payees wait 24 hours*" | Working, Innovation | On-chain part proven | 3 |
+| 2 | **The fraud moment**: fake "bank details changed" email → AI tries → chain refuses (FAILED tx) → dashboard shows "Blocked by your rule: *new payees wait before they can be paid*" (1 minute in the demo, 24 hours in real use; the sentence is rendered from the chain) | Working, Innovation | On-chain part proven | 3 |
 | 3 | **Real cross-chain invoice payment** through the vault (Stellar → Base Sepolia), hashes on both chains | Working, Innovation | **Proven** | 1 (wire into app) |
 | 4 | **Rules in plain English → on-chain rules**, shown back as a plain-English summary rendered *from the contract* (not from the AI); human approves | Innovation, Market fit | Parser proven (16/16) | 4 |
 | 5 | **Audit trail**: each invoice → AI's reason → rule check → tx link (Stellar Expert / BaseScan) | Working, Code quality | Design only | 3 |
@@ -48,7 +50,7 @@ Blend yield (needs fake USDC), second bridge, x402 (organizers: over-built), pri
 1. The fear: "A supplier email says the bank details changed. Your AI clerk believes it."
 2. Rules typed in English → contract summary → human approves.
 3. Normal invoices paid, one cross-chain (show both explorers).
-4. The fake email arrives → AI tries → **chain refuses** → "Blocked by your rule: new payees wait 24 hours."
+4. The fake email arrives → AI tries → **chain refuses** → "Blocked by your rule: new payees wait 1 minute in this demo (24 hours in real use)."
 5. Resent invoice → refused. Audit trail.
 
 ## Market-fit evidence
