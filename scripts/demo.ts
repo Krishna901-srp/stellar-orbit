@@ -16,7 +16,7 @@ import { ROOT, loadConfig, loadDotEnv } from "../app/src/config.ts";
 import { Owner } from "../app/src/human/owner.ts";
 import { readState, writeState } from "../app/src/ops/state.ts";
 import { ONE_USDC, addr, destText, fromUnits, i128 } from "../app/src/stellar/codec.ts";
-import { formatDuration } from "../app/src/stellar/errors.ts";
+import { formatDuration, friendlyError } from "../app/src/stellar/errors.ts";
 import { StellarClient } from "../app/src/stellar/tx.ts";
 import { Vault } from "../app/src/stellar/vault.ts";
 import { stolenKeyTriesToChangeRules } from "./redteam.ts";
@@ -260,6 +260,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((e: unknown) => {
-  console.error(`\nDemo stopped: ${(e as Error).stack ?? e}`);
+  console.error(`\nDemo stopped: ${friendlyError(e)}`);
   process.exit(1);
 });

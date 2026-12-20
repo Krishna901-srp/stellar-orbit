@@ -130,3 +130,14 @@ export function parseContractCode(message: string): number | null {
 export function isAuthError(message: string): boolean {
   return /Error\(Auth, \w+\)/.test(message);
 }
+
+/** Plain words for low-level network failures (Node's fetch says only "fetch failed"). */
+export function friendlyError(e: unknown): string {
+  const err = e as Error & { cause?: { code?: string; hostname?: string } };
+  const code = err?.cause?.code;
+  if (err?.message === "fetch failed" || code) {
+    const host = err.cause?.hostname ? ` (${err.cause.hostname})` : "";
+    return `Could not reach a Stellar testnet service${host}${code ? `: ${code}` : ""}. Check your internet connection and run the command again; finished steps are kept.`;
+  }
+  return err?.message ?? String(e);
+}

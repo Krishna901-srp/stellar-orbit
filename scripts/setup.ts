@@ -10,7 +10,7 @@ import { evmToBytes32Hex, randomEvmAddress } from "../app/src/cctp/evm.ts";
 import { CCTP, ROOT, loadConfig, loadDotEnv, type Config } from "../app/src/config.ts";
 import { appendEnv, readState, writeState, type State } from "../app/src/ops/state.ts";
 import { addr, cctpToScVal, destText, fromUnits, i128, ONE_USDC, rulesToScVal, toUnits, u64 } from "../app/src/stellar/codec.ts";
-import { formatDuration, ruleSentence, type RuleId } from "../app/src/stellar/errors.ts";
+import { formatDuration, ruleSentence, type RuleId, friendlyError } from "../app/src/stellar/errors.ts";
 import { SimulationRefused, sleep, StellarClient } from "../app/src/stellar/tx.ts";
 import { Vault } from "../app/src/stellar/vault.ts";
 
@@ -332,7 +332,7 @@ async function countdown(eta: number, what: string): Promise<void> {
 }
 
 main().catch((e: unknown) => {
-  console.error(`\nSetup stopped: ${(e as Error).message}`);
+  console.error(`\nSetup stopped: ${friendlyError(e)}`);
   console.error("Fix the problem above and run `npm run setup` again; finished steps are skipped.");
   process.exit(1);
 });
