@@ -74,17 +74,41 @@ async function invokeRefused(kp, method, badArgs, templateArgs) {
   const tmpl = await build(kp, vault.call(method, ...templateArgs));
   const okSim = await server.simulateTransaction(tmpl);
   if (rpc.Api.isSimulationError(okSim)) throw new Error(`${method}: template call also fails: ${okSim.error}`);
+  // The template's auth entry signs the TEMPLATE's arguments. Point it at the refused
+  // call's own arguments, or the vault's require_auth fails before any rule runs.
+  // (SDK 17: entries are typed objects with camelCase fields.)
+  for (const entry of okSim.result?.auth ?? []) {
+    const cf = entry.rootInvocation?.function?.contractFn;
+    if (!cf || String(cf.functionName) !== method) throw new Error("unexpected auth entry shape");
+    cf.args = badArgs;
+  }
   const ready = rpc.assembleTransaction(bad, okSim).build();
   ready.sign(kp);
   const sent = await server.sendTransaction(ready);
   const r = sent.status === "ERROR" ? { status: "REJECTED_BY_RPC" } : await waitTx(sent.hash);
-  return { hash: sent.hash, status: r.status, ledger: r.ledger, refusal: code };
+  const onChain = onChainErrors(r);
+  const want = code.match(/#(\d+)/)?.[1];
+  const confirmed = !!want && onChain.some((e) => e.contract === Number(want));
+  return { hash: sent.hash, status: r.status, ledger: r.ledger, refusal: code, onChainErrors: onChain, confirmed };
+}
+
+/** Error values found in the tx's diagnostic events, e.g. [{contract: 18}] or [{auth: "invalid_action"}]. */
+function onChainErrors(r) {
+  const found = [];
+  const walk = (v) => {
+    if (!v || typeof v !== "object") return;
+    if (v.error && typeof v.error === "object") found.push(v.error);
+    for (const x of Object.values(v)) walk(x);
+  };
+  walk(JSON.parse(JSON.stringify(r.diagnosticEventsXdr ?? [], (k, v) => (typeof v === "bigint" ? v.toString() : v))));
+  return [...new Map(found.map((e) => [JSON.stringify(e), e])).values()];
 }
 
 const results = [];
 function record(name, rule, r) {
   results.push({ name, rule, ...r, ret: undefined, explorer: r.hash ? `https://stellar.expert/explorer/testnet/tx/${r.hash}` : undefined });
-  log(`${r.status === "SUCCESS" ? "PAID   " : "REFUSED"} ${name}  ${r.refusal ?? ""}  ${r.status}  ${r.hash}`);
+  const proof = r.refusal ? (r.confirmed ? "on-chain: CONFIRMED" : `on-chain: NOT CONFIRMED ${JSON.stringify(r.onChainErrors)}`) : "";
+  log(`${r.status === "SUCCESS" ? "PAID   " : "REFUSED"} ${name}  ${r.refusal ?? ""}  ${r.status}  ${proof}  ${r.hash}`);
 }
 
 const mode = process.argv[2];

@@ -18,16 +18,18 @@ Every on-chain claim below has a transaction hash or contract ID. Raw notes from
 | Cooling-off over, both suppliers active | SUCCESS | `4a2ed32e0041a38776724bc58e0ecd82eb423045e01cc46745a295653f33c2c6`, `ad5afbd48549b78e4f024a1952f5c3bd1dddf990ed84f7f0832c2581e42c24b2` |
 | **Agent pays Acme 25 USDC on Stellar** (invoice ACME-MXVEEV9F-1001) | SUCCESS | `c57f0c00cd4d0e28863e387d715f6316339293086aa1b6a7c55ba9ffc869e782` |
 | **Agent pays Acme 5 USDC on Base Sepolia — the vault itself burns via CCTP with Circle forwarding** | SUCCESS on Stellar; Circle `complete/CONFIRMED` after ~12 s | Stellar `4b11c0885dab46aedba6b792cc90b7a9b98c287114b218261efc4adf609ba29d` → Base mint `0x4bf881d677430c5a8d6998c5f113e43b1f6cb4aa164e2e022e1d4abbd4001c60` (block 74111222: 4.94 USDC to Acme, 0.06 fee) |
-| **Resent invoice** (same invoice number) | **FAILED on-chain**, `Error(Contract, #18)` DuplicateInvoice | `30eca47c0e841efbcaad800adf70f3729099b8a234fc181a1af15b9c0a4826b8` |
-| **Fake "new bank details" — pay unknown wallet** | **FAILED**, `#4` DestinationNotAllowed | `eb053ad9ede49b7adb15dd0be98fc67c9161c4d2683ba4ff315498e49471167a` |
-| Human is fooled and adds the "new bank details" | SUCCESS (cooling-off starts) | `a624577e2030bfbf40bd4dc0b7b36fa17fb29a85ff6516595839020c2e483093` |
-| **Pay the new account during cooling-off** | **FAILED**, `#19` PayeeCoolingOff | `f8733974b6f85e273827fcb89377d4154e47ae97bdfb3dd5d6270e8a0242e3f3` |
-| Human spots the fraud and cancels | SUCCESS | `26e3994dbd2f6d8d6292680c337e66a923154fe6ff3ce5fd28508e95828284e8` |
-| **Inflated invoice: 450 USDC, cap 400** | **FAILED**, `#5` ExceedsPerTxCap | `b98a09e56a04a55bf147550c75bda3aa04381b16caa869c8cf49945966ea1888` |
+| **Resent invoice** (same invoice number) | **FAILED on-chain**, `Error(Contract, #18)` DuplicateInvoice — code read back from the tx | `94d38349bf774c6867e62983766bfb3906cedd49537fde6492c5325b7e0dd42d` |
+| **Fake "new bank details" — pay unknown wallet** | **FAILED**, `#4` DestinationNotAllowed — read back | `56ab900e70ebb688a9e939e64fd0644b57b8c01e0f58336f236bbf0a15d96f3b` |
+| Human is fooled and adds the "new bank details" | SUCCESS (cooling-off starts) | `80bfeb0bc30ee5826db4e2825686a8cca0c12e6a2a1f37b575722ebdbc706bf5` |
+| **Pay the new account during cooling-off** | **FAILED**, `#19` PayeeCoolingOff — read back | `b1a9a445c482c372553c2122686b52a70649e32abbbc3f00b3e2a65e745d6b25` |
+| Human spots the fraud and cancels | SUCCESS | `e69ebede854233a74991d8c923827cbc8784b22ec405394751fffdbf49a1efa3` |
+| **Inflated invoice: 450 USDC, cap 400** | **FAILED**, `#5` ExceedsPerTxCap — read back | `723887b1b40eeb7103ee954ff4c237820a40eda2b44263dda3df264735be6105` |
 
-Final state (read on-chain after the run): vault 970 USDC, Acme 25 USDC on Stellar, attacker 0, `spent_in_period` 30 USDC. Horizon reports the refused transactions as `successful: false` (checked: `30eca47c…`, `f8733974…`).
+Final state (read on-chain after the run): vault 970 USDC, Acme 25 USDC on Stellar, attacker 0, `spent_in_period` 30 USDC. Each refused tx's diagnostic events (testnet RPC `getTransaction`) contain exactly one error, the contract code — `{contract: 18}`, `{contract: 4}`, `{contract: 19}`, `{contract: 5}` — and no auth error. `live.mjs` now checks this after every refusal and prints `on-chain: CONFIRMED`.
 
-**How a refused payment gets on-chain:** a refused call fails in simulation, so the script borrows the footprint of a same-shaped call that would pass and submits the refused one. It lands as FAILED. This works because all vault state (rules, allow-list, paid invoices) sits in one instance-storage entry, so refused and allowed calls touch the same ledger entries. Note: the error number shown comes from simulating the identical call; on-chain the tx shows as failed (trapped) without the number unless diagnostic events are enabled.
+**How a refused payment gets on-chain:** a refused call fails in simulation, so the script borrows the footprint of a same-shaped call that would pass and submits the refused one. It lands as FAILED. This works because all vault state (rules, allow-list, paid invoices) sits in one instance-storage entry, so refused and allowed calls touch the same ledger entries. The borrowed footprint comes with the template's auth entry; its arguments must be rewritten to the refused call's arguments, or the vault's `require_auth` fails first.
+
+**Correction (20 Dec, 12:45 IST):** the first attack run (txs `30eca47c…`, `eb053ad9…`, `f8733974…`, `b98a09e5…`, 10:52 IST) did **not** fail on our rules. All four failed with `Error(Auth, InvalidAction)` ("Unauthorized function call") because the copied auth entry signed the template's arguments. The rule codes shown then came only from simulation. Found by the contract-architect review; fixed in `live.mjs` and re-run with the vault's real rule codes confirmed on-chain (table above). The old hashes must not be used as proof.
 
 Script: `spikes/policy-contract/demo/live.mjs` (`pay`, `bridge`, `attacks`). Results: `spikes/policy-contract/demo/runs/`.
 

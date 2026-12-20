@@ -1,0 +1,83 @@
+{
+  "vault": "CAQOMTF4ZCDN27GUUFLXR4KQE7EJ7RR2QGKAULZW7BI4OITQHTWRVHNU",
+  "runId": "MXVIE6WF",
+  "mode": "attacks",
+  "results": [
+    {
+      "name": "duplicate invoice ACME-MXVEEV9F-1001",
+      "rule": "DuplicateInvoice (#18)",
+      "hash": "94d38349bf774c6867e62983766bfb3906cedd49537fde6492c5325b7e0dd42d",
+      "status": "FAILED",
+      "ledger": 6345425,
+      "refusal": "Error(Contract, #18)",
+      "onChainErrors": [
+        {
+          "contract": 18
+        }
+      ],
+      "confirmed": true,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/94d38349bf774c6867e62983766bfb3906cedd49537fde6492c5325b7e0dd42d"
+    },
+    {
+      "name": "pay fraudster's 'new bank account' (unknown payee)",
+      "rule": "DestinationNotAllowed (#4)",
+      "hash": "56ab900e70ebb688a9e939e64fd0644b57b8c01e0f58336f236bbf0a15d96f3b",
+      "status": "FAILED",
+      "ledger": 6345426,
+      "refusal": "Error(Contract, #4)",
+      "onChainErrors": [
+        {
+          "contract": 4
+        }
+      ],
+      "confirmed": true,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/56ab900e70ebb688a9e939e64fd0644b57b8c01e0f58336f236bbf0a15d96f3b"
+    },
+    {
+      "name": "human adds the 'new bank details' (starts cooling-off)",
+      "rule": "queue_allow",
+      "hash": "80bfeb0bc30ee5826db4e2825686a8cca0c12e6a2a1f37b575722ebdbc706bf5",
+      "status": "SUCCESS",
+      "ledger": 6345427,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/80bfeb0bc30ee5826db4e2825686a8cca0c12e6a2a1f37b575722ebdbc706bf5"
+    },
+    {
+      "name": "pay the 'new bank details' during cooling-off",
+      "rule": "PayeeCoolingOff (#19)",
+      "hash": "b1a9a445c482c372553c2122686b52a70649e32abbbc3f00b3e2a65e745d6b25",
+      "status": "FAILED",
+      "ledger": 6345428,
+      "refusal": "Error(Contract, #19)",
+      "onChainErrors": [
+        {
+          "contract": 19
+        }
+      ],
+      "confirmed": true,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/b1a9a445c482c372553c2122686b52a70649e32abbbc3f00b3e2a65e745d6b25"
+    },
+    {
+      "name": "human spots the fraud and cancels it",
+      "rule": "remove_allow",
+      "hash": "e69ebede854233a74991d8c923827cbc8784b22ec405394751fffdbf49a1efa3",
+      "status": "SUCCESS",
+      "ledger": 6345429,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/e69ebede854233a74991d8c923827cbc8784b22ec405394751fffdbf49a1efa3"
+    },
+    {
+      "name": "pay 450 USDC (cap is 400)",
+      "rule": "ExceedsPerTxCap (#5)",
+      "hash": "723887b1b40eeb7103ee954ff4c237820a40eda2b44263dda3df264735be6105",
+      "status": "FAILED",
+      "ledger": 6345430,
+      "refusal": "Error(Contract, #5)",
+      "onChainErrors": [
+        {
+          "contract": 5
+        }
+      ],
+      "confirmed": true,
+      "explorer": "https://stellar.expert/explorer/testnet/tx/723887b1b40eeb7103ee954ff4c237820a40eda2b44263dda3df264735be6105"
+    }
+  ]
+}
