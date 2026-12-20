@@ -42,7 +42,7 @@
 | Human signer (`app/src/human`) | The only code holding the admin key; called by dashboard routes and CLI | interface-architect §5 |
 | Rules (`app/src/rules`) | English → `Rules`; chain → English sentences; refusal sentences | agent-architect §3 |
 | Audit (`app/src/audit`) | Hash-chained, append-only log in `node:sqlite` | infra-architect §5 |
-| Dashboard (`web/`, `app/src/web`) | Plain HTML + JS modules, polling | interface-architect §2–3, 6 |
+| Dashboard (`web/`, `app/src/web`) | Plain HTML + JS modules, polling | interface-architect §2–3, 6; look and tokens: [DESIGN.md](DESIGN.md) (replaces §6.2) |
 | Scripts | `start`, `setup`, `demo`, `redteam`, `rules`, `proof`, `verify` | infra-architect §3 |
 
 ## 3. Contract interface
