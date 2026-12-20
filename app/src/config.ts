@@ -53,7 +53,7 @@ const DEFAULTS: Record<string, string> = {
   USDC_SAC: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
   IRIS_URL: "https://iris-api-sandbox.circle.com",
   DATA_DIR: "./data",
-  PORT: "8787",
+  PORT: "4402",
   TIMELOCK_SECS: "60",
   PROVE_REFUSALS: "1",
   LOG_LEVEL: "info",

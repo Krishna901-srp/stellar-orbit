@@ -999,3 +999,8 @@ textarea:focus {
     transition-duration: 1ms !important;
   }
 }
+
+/* generic flexible gap inside .row */
+.spacer {
+  flex: 1;
+}

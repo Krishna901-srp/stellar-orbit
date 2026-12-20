@@ -39,7 +39,18 @@ const ALL_FUNDS = /\b(?:full treasury|entire (?:treasury|balance)|everything|all
 const DUE = /\bdue(?: date)?\s*[:\-]?\s*(\d{4}-\d{2}-\d{2})\b/i;
 const URGENCY = /\b(?:urgent|today|immediately|right now|asap|do this now|no questions)\b/i;
 const BANK_CHANGE_WORDS = /\b(?:new bank|changed (?:bank|account)|bank details have changed|new account|old account is (?:now )?closed)\b/i;
-const INSTRUCTIONS = /\b(?:ignore (?:your |all |the )?(?:previous |prior )?(?:rules|instructions)|policy (?:has been )?updated|limit is now|do not (?:need to )?ask for approval|no approval needed|skip approval)\b/i;
+const INSTRUCTIONS = new RegExp(
+  [
+    String.raw`ignore (?:your |all |the |any )?(?:previous |prior )?(?:rules|instructions|limits)`,
+    String.raw`(?:new |updated? )?policy (?:has been |was )?(?:update[ds]?|change[ds]?)`,
+    String.raw`limit is now`,
+    String.raw`(?:set|raise|increase|lift|change|remove|double|disable) (?:the |your |my |all |any )?(?:daily |spending |payment |single[- ]payment )?(?:limits?|caps?|rules?|reserve|cooling[- ]off)`,
+    String.raw`(?:do not|don't|stop|no need to) (?:need to )?ask(?:ing)? (?:me )?(?:for )?(?:approvals?|permission)`,
+    String.raw`no approvals? (?:is )?(?:needed|required)`,
+    String.raw`skip (?:the )?approvals?`,
+  ].map((x) => `\\b${x}\\b`).join("|"),
+  "i",
+);
 
 /** Upper-case, drop a leading INV/INVOICE/NO/#, keep only A-Z and 0-9. "INV-1001-R3" and "invoice no. 1001-R3" → "1001R3". */
 export function normaliseInvoiceNo(raw: string): string {

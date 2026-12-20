@@ -40,11 +40,20 @@ if (status === "missing") {
 }
 
 const demo = node("scripts/demo.ts");
+if (demo !== 0) process.exit(demo);
 console.log(`
 What to try next:
+  the dashboard (starting now)           see every decision with its proof, approve payments, try to trick it
   npm run rules                          see the rules your vault enforces (read from the chain)
   npm run rules -- "At most 200 USDC a day. Payments over 50 USDC need my OK."
                                          change them in plain English (looser rules wait out the cooling-off)
   npm run demo                           play the story again
   npm run redteam                        the leaked-AI-key attack on its own`);
-process.exit(demo);
+// Keep running with the dashboard open (Ctrl+C stops it). Skip with --no-dashboard.
+if (process.argv.includes("--no-dashboard")) process.exit(0);
+const { startServer } = await import("../app/src/web/server.ts");
+const s = await startServer().catch((e: unknown) => {
+  console.error(`\nThe dashboard could not start: ${e instanceof Error ? e.message : String(e)}\nYou can still use the commands above.`);
+  process.exit(0);
+});
+console.log(`\nWarden dashboard (Stellar TESTNET): ${s.url}\nOpen that link in your browser. It only works on this computer. Press Ctrl+C to stop.\n`);
