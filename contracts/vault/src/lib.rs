@@ -1,4 +1,4 @@
-//! Warden policy vault (spike).
+//! Warden policy vault.
 //!
 //! The vault holds the treasury's USDC. The AI agent has no key that can move
 //! the USDC directly: it can only call `pay` / `propose`, and every call is
@@ -29,6 +29,13 @@ pub const STELLAR_CCTP_DOMAIN: u32 = 27;
 pub const PROPOSAL_TTL_SECS: u64 = 3 * 24 * 60 * 60;
 /// Longest invoice number accepted (bytes).
 pub const MAX_INVOICE_LEN: u32 = 64;
+/// Smallest payment accepted: 1 USDC (7 decimals). Stops a stolen agent key from
+/// filling the paid-invoice book with dust payments.
+pub const MIN_PAYMENT: i128 = 10_000_000;
+/// Most paid invoices the vault remembers. All rule state lives in one instance
+/// ledger entry (64 KB cap); this keeps the owner's admin calls working even if a
+/// stolen agent key pays as many invoices as it can.
+pub const MAX_INVOICES: u32 = 400;
 /// Allowance given to the CCTP TokenMessengerMinter lives only a few ledgers.
 const APPROVE_LEDGERS: u32 = 20;
 
@@ -63,6 +70,8 @@ pub enum Error {
     PayeeCoolingOff = 19,
     /// Invoice number empty or longer than MAX_INVOICE_LEN.
     InvalidInvoice = 20,
+    /// The paid-invoice book holds MAX_INVOICES entries; no new payments.
+    InvoiceBookFull = 21,
 }
 
 /// Where money may go.
@@ -220,6 +229,13 @@ pub struct AllowChanged {
 }
 
 #[contractevent]
+pub struct CctpChanged {
+    pub max_fee: i128,
+    pub min_finality_threshold: u32,
+    pub hook_data: Bytes,
+}
+
+#[contractevent]
 pub struct PauseChanged {
     pub paused: bool,
 }
@@ -327,14 +343,18 @@ fn check_rules(env: &Env, dest: &Destination, amount: i128, invoice: &String) ->
     if env.storage().instance().get(&DataKey::Paused).unwrap_or(false) {
         return Err(Error::Paused);
     }
-    if amount <= 0 {
+    if amount < MIN_PAYMENT {
         return Err(Error::InvalidAmount);
     }
     if invoice.len() == 0 || invoice.len() > MAX_INVOICE_LEN {
         return Err(Error::InvalidInvoice);
     }
-    if invoices(env).contains_key(invoice.clone()) {
+    let book = invoices(env);
+    if book.contains_key(invoice.clone()) {
         return Err(Error::DuplicateInvoice);
+    }
+    if book.len() >= MAX_INVOICES {
+        return Err(Error::InvoiceBookFull);
     }
     if let Destination::Cctp(domain, _) = dest {
         if *domain == STELLAR_CCTP_DOMAIN {
@@ -625,8 +645,9 @@ impl WardenVault {
         let mut cfg: CctpConfig = get(&env, &DataKey::Cctp);
         cfg.max_fee = max_fee;
         cfg.min_finality_threshold = min_finality_threshold;
-        cfg.hook_data = hook_data;
+        cfg.hook_data = hook_data.clone();
         env.storage().instance().set(&DataKey::Cctp, &cfg);
+        CctpChanged { max_fee, min_finality_threshold, hook_data }.publish(&env);
     }
 
     /// Kill switch: immediate.
@@ -680,6 +701,19 @@ impl WardenVault {
     /// Payment id that paid this invoice, if any.
     pub fn invoice_paid(env: Env, invoice: String) -> Option<u64> {
         invoices(&env).get(invoice)
+    }
+
+    /// Cooling-off period (seconds) for new payees and looser rules.
+    pub fn get_timelock(env: Env) -> u64 {
+        get(&env, &DataKey::Timelock)
+    }
+    /// CCTP settings, including the fee Circle may keep per cross-chain payment.
+    pub fn get_cctp(env: Env) -> CctpConfig {
+        get(&env, &DataKey::Cctp)
+    }
+    /// Number of invoices in the paid-invoice book (at most MAX_INVOICES).
+    pub fn invoice_count(env: Env) -> u32 {
+        invoices(&env).len()
     }
 
     pub fn is_paused(env: Env) -> bool {

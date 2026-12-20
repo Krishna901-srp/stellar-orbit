@@ -1,18 +1,24 @@
 {
-  "name": "stellar-orbit",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "directories": {
-    "doc": "docs"
+  "name": "warden",
+  "version": "0.1.0",
+  "description": "An AI accounts-payable clerk whose spending rules live in a Stellar smart contract.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18.0"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test \"app/test/**/*.test.ts\"",
+    "test:contract": "cargo test",
+    "test:live": "node --test \"app/test-live/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
-    "@stellar/stellar-sdk": "^17.5.0"
+    "@stellar/stellar-sdk": "17.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
   }
 }

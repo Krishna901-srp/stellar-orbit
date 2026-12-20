@@ -35,7 +35,7 @@ Script: `spikes/policy-contract/demo/live.mjs` (`pay`, `bridge`, `attacks`). Res
 
 ---
 
-## 2. Vault contract (`spikes/policy-contract/vault`)
+## 2. Vault contract (`contracts/vault`, moved from `spikes/policy-contract/vault` on 20 Dec)
 
 - Custom Soroban contract, soroban-sdk 30.1.0. **29/29 unit tests pass** (`cargo test`, 0.5 s once built).
 - Why custom instead of OpenZeppelin: OZ v0.8.0 (audited, sdk 28) SpendingLimit only counts `transfer`, so it can't police a CCTP burn; v0.9.0-rc.1 is not audited.

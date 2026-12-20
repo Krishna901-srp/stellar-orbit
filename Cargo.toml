@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = ["contracts/vault"]
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+debug = 0
+strip = "symbols"
+debug-assertions = false
+panic = "abort"
+codegen-units = 1
+lto = true
+
+[profile.dev]
+# keep test builds light on the Raspberry Pi
+debug = 0
