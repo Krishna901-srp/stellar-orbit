@@ -9,8 +9,10 @@
     "node": ">=22.18.0"
   },
   "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning scripts/start.ts",
     "setup": "node scripts/setup.ts",
     "demo": "node --disable-warning=ExperimentalWarning scripts/demo.ts",
+    "rules": "node --disable-warning=ExperimentalWarning scripts/rules.ts",
     "redteam": "node scripts/redteam.ts",
     "test": "node --disable-warning=ExperimentalWarning --test \"app/test/**/*.test.ts\"",
     "test:contract": "cargo test",

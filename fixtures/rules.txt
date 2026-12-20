@@ -1,0 +1,7 @@
+Only pay suppliers on my approved list.
+New or changed payees wait 1 minute before the first payment.
+Never pay the same invoice twice.
+No single payment over 400 USDC, even with my OK.
+At most 500 USDC a day.
+Always keep 100 USDC in the vault.
+Payments over 100 USDC need my OK.

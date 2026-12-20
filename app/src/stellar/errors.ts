@@ -75,7 +75,7 @@ export function ruleSentence(id: RuleId, rules: Rules, timelockSecs: number): st
     case "min_reserve":
       return `Always keep ${fromUnits(rules.minReserve)} USDC in the vault.`;
     case "approval":
-      return `Payments over ${fromUnits(rules.approvalThreshold)} USDC need your OK.`;
+      return rules.approvalThreshold <= 1n ? "Every payment needs your OK." : `Payments over ${fromUnits(rules.approvalThreshold)} USDC need your OK.`;
     case "paused":
       return "Payments are paused.";
   }

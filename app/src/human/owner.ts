@@ -2,9 +2,9 @@
 // that key; app/src/agent/ must never import it (a test checks this).
 import crypto from "node:crypto";
 import type { Keypair } from "@stellar/stellar-sdk";
-import type { Dest } from "../agent/types.ts";
+import type { Dest, Rules } from "../agent/types.ts";
 import { AuditDb, explorerUrl, sha256 } from "../audit/db.ts";
-import { destText } from "../stellar/codec.ts";
+import { destText, fromUnits } from "../stellar/codec.ts";
 import type { Vault } from "../stellar/vault.ts";
 
 export type Channel = "dashboard" | "cli" | "demo-script";
@@ -30,7 +30,7 @@ export class Owner {
     return this.key.publicKey();
   }
 
-  private action(role: "approve" | "reject" | "queue_allow" | "remove_allow" | "apply_allow", channel: Channel, extra: { invoiceId?: string | null; dest?: Dest; reason: string }) {
+  private action(role: "approve" | "reject" | "queue_allow" | "remove_allow" | "apply_allow" | "set_rules" | "apply_rules", channel: Channel, extra: { invoiceId?: string | null; dest?: Dest; reason: string }) {
     return this.db.createAction({
       invoiceId: extra.invoiceId ?? null,
       idempotencyKey: sha256(`${this.vault.id}|owner|${role}|${crypto.randomUUID()}`),
@@ -100,6 +100,24 @@ export class Owner {
     const tx = await this.vault.removeAllow(this.key, dest);
     this.record(id, "remove_allow", tx.hash, tx.status === "SUCCESS", tx.ledger);
     this.db.audit("payee_removed", { dest: destText(dest), channel, tx: tx.hash }, null, id);
+    return { hash: tx.hash, url: explorerUrl("stellar-testnet", tx.hash) };
+  }
+
+  /** Tightening takes effect now (eta 0); any loosening waits out the cooling-off. */
+  async setRules(rules: Rules, sourceText: string, channel: Channel): Promise<OwnerResult> {
+    const summary = `daily ${fromUnits(rules.dailyLimit)}, cap ${fromUnits(rules.perTxCap)}, approval ${fromUnits(rules.approvalThreshold)}, reserve ${fromUnits(rules.minReserve)}`;
+    const id = this.action("set_rules", channel, { reason: `Owner sets rules: ${summary}.` });
+    const { tx, eta } = await this.vault.setRules(this.key, rules);
+    this.record(id, "set_rules", tx.hash, tx.status === "SUCCESS", tx.ledger);
+    this.db.audit("rules_set", { rules, sourceText, eta, channel, tx: tx.hash }, null, id);
+    return { hash: tx.hash, url: explorerUrl("stellar-testnet", tx.hash), eta };
+  }
+
+  async applyRules(channel: Channel): Promise<OwnerResult> {
+    const id = this.action("apply_rules", channel, { reason: "Owner applies the queued rules after the cooling-off." });
+    const tx = await this.vault.applyRules(this.key);
+    this.record(id, "apply_rules", tx.hash, tx.status === "SUCCESS", tx.ledger);
+    this.db.audit("rules_applied", { channel, tx: tx.hash }, null, id);
     return { hash: tx.hash, url: explorerUrl("stellar-testnet", tx.hash) };
   }
 }

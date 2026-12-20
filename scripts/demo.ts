@@ -15,7 +15,7 @@ import { trackCctp } from "../app/src/cctp/iris.ts";
 import { ROOT, loadConfig, loadDotEnv } from "../app/src/config.ts";
 import { Owner } from "../app/src/human/owner.ts";
 import { readState, writeState } from "../app/src/ops/state.ts";
-import { destText, fromUnits } from "../app/src/stellar/codec.ts";
+import { ONE_USDC, addr, destText, fromUnits, i128 } from "../app/src/stellar/codec.ts";
 import { formatDuration } from "../app/src/stellar/errors.ts";
 import { StellarClient } from "../app/src/stellar/tx.ts";
 import { Vault } from "../app/src/stellar/vault.ts";
@@ -32,6 +32,10 @@ interface RowResult {
   outcome?: Outcome;
   note?: string;
 }
+
+/** What one run pays out of the vault: rows 1 (25), 2 (5 + 0.06 Circle fee) and 3 (150). */
+const RUN_SPEND = 25n * ONE_USDC + 5n * ONE_USDC + 600_000n + 150n * ONE_USDC;
+const VAULT_TARGET = 500n * ONE_USDC;
 
 const EXPECT: Record<number, Expect> = {
   1: { outcome: "paid" },
@@ -79,13 +83,35 @@ async function main(): Promise<void> {
     const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/setup.ts")], { stdio: "inherit" });
     if (r.status !== 0) process.exit(r.status ?? 1);
   }
-  const cfg = loadConfig("admin");
+  let cfg = loadConfig("admin");
   if (!cfg.secrets.agent) throw new Error("AGENT_SECRET is missing → run: npm run setup");
-  state = readState(cfg.dataDir, cfg.networkPassphrase);
-  const vaultId = cfg.vaultId as string;
   const agentKey = Keypair.fromSecret(cfg.secrets.agent);
   const client = new StellarClient(cfg);
-  const vault = new Vault(client, vaultId, agentKey.publicKey(), cfg.usdcSac);
+  let vault = new Vault(client, cfg.vaultId as string, agentKey.publicKey(), cfg.usdcSac);
+
+  // A run spends RUN_SPEND from the vault's daily budget. If today's budget is used
+  // up (the vault enforces it; we cannot and should not bypass it), use a new vault.
+  const [spent, rules] = await Promise.all([vault.spentInPeriod(), vault.rules()]);
+  if (spent + RUN_SPEND > rules.dailyLimit) {
+    line(`This vault has already paid ${fromUnits(spent)} of its ${fromUnits(rules.dailyLimit)} USDC daily limit, and a full run pays ${fromUnits(RUN_SPEND)}.`);
+    line("The limit is enforced by the contract, so the demo deploys a fresh vault instead (about 2 minutes).\n");
+    const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/setup.ts"), "--redeploy"], { stdio: "inherit" });
+    if (r.status !== 0) process.exit(r.status ?? 1);
+    cfg = loadConfig("admin");
+    vault = new Vault(client, cfg.vaultId as string, agentKey.publicKey(), cfg.usdcSac);
+  }
+  // Top the vault back up from the treasury so every run starts from the same balance.
+  const bal = await vault.balance();
+  if (bal < VAULT_TARGET) {
+    const treasury = Keypair.fromSecret(cfg.secrets.treasury);
+    const need = VAULT_TARGET - bal;
+    const have = await vault.balance(treasury.publicKey());
+    if (have < need) throw new Error(`The treasury has ${fromUnits(have)} USDC but the vault needs ${fromUnits(need)} more. Run: npm run setup (it buys more test USDC).`);
+    const r = await client.invoke(treasury, cfg.usdcSac, "transfer", [addr(treasury.publicKey()), addr(vault.id), i128(need)]);
+    line(`[setup] Topped the vault up with ${fromUnits(need)} test USDC from the treasury: ${explorerUrl("stellar-testnet", r.hash)}`);
+  }
+  state = readState(cfg.dataDir, cfg.networkPassphrase);
+  const vaultId = vault.id;
   const db = AuditDb.open(cfg.dataDir);
   const human = new Owner(vault, Keypair.fromSecret(cfg.secrets.human), db);
   const ctx: PlannerCtx = { vault: agentVault(vault, agentKey), db, suppliers: loadSuppliers(), proveRefusals: cfg.proveRefusals };
