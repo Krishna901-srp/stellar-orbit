@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { AuditDb } from "../app/src/audit/db.ts";
 import { ROOT, loadConfig, loadDotEnv } from "../app/src/config.ts";
-import { type CheckResult, type DbTx, type ProofChain, type RunFile, buildProof, checkTx, describeExpect, renderMarkdown } from "../app/src/ops/proof.ts";
+import { type CheckResult, type DbTx, type ProofChain, type RunFile, buildProof, chainName, checkTx, describeExpect, renderMarkdown } from "../app/src/ops/proof.ts";
 import { readState } from "../app/src/ops/state.ts";
 import { friendlyError } from "../app/src/stellar/errors.ts";
 
@@ -53,7 +53,7 @@ try {
       const res = await checkTx(t, cfg, path.join(ROOT, rawDir, `${t.hash}.json`), true);
       results.set(t.hash, res);
       if (!res.ok) bad++;
-      console.log(`  ${res.ok ? "✓" : "✗"} ${t.chain === "base-sepolia" ? "Base" : "Stellar"} ${t.role.replace(/_/g, " ")}: expected ${describeExpect(t.expect)}; ${res.found}\n    ${t.url}`);
+      console.log(`  ${res.ok ? "✓" : "✗"} ${chainName(t.chain)} ${t.role.replace(/_/g, " ")}: expected ${describeExpect(t.expect)}; ${res.found}\n    ${t.url}`);
     }
   }
   if (bad) {

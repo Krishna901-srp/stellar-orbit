@@ -7,15 +7,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { xdr } from "@stellar/stellar-sdk";
+import type { TxChain } from "../agent/types.ts";
+import { CCTP_CHAINS, chainById, evmTxUrl, getReceipt, usdcPaidTo } from "../cctp/chains.ts";
 import { bytes32HexToEvm } from "../cctp/evm.ts";
 import { errorsInEvents } from "../stellar/tx.ts";
 
-/** Circle's USDC on Base Sepolia. */
-export const BASE_SEPOLIA_USDC = "0x036CbD53842c5426634e7929541eC2318f3dCF7e";
-/** keccak256("Transfer(address,address,uint256)") */
-const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-
-export type ProofChain = "stellar-testnet" | "base-sepolia";
+export type ProofChain = TxChain;
 
 export interface Expect {
   status: "SUCCESS" | "FAILED";
@@ -23,7 +20,7 @@ export interface Expect {
   code?: number;
   /** The tx must fail on authorization (the leaked-key row). */
   auth?: boolean;
-  /** Base mint: a USDC transfer to this address must be in the receipt. */
+  /** Cross-chain mint: a USDC transfer to this address must be in the receipt. */
   usdcTo?: string;
 }
 
@@ -79,15 +76,19 @@ export interface DbTx {
 }
 
 export const stellarTxUrl = (h: string) => `https://stellar.expert/explorer/testnet/tx/${h}`;
-export const baseTxUrl = (h: string) => `https://sepolia.basescan.org/tx/${h}`;
 
 export function parseTxLink(url: string): { chain: ProofChain; hash: string } | null {
-  let m = url.match(/stellar\.expert\/explorer\/testnet\/tx\/([0-9a-f]{64})$/);
+  const m = url.match(/stellar\.expert\/explorer\/testnet\/tx\/([0-9a-f]{64})$/);
   if (m) return { chain: "stellar-testnet", hash: m[1] as string };
-  m = url.match(/sepolia\.basescan\.org\/tx\/(0x[0-9a-f]{64})$/i);
-  if (m) return { chain: "base-sepolia", hash: (m[1] as string).toLowerCase() };
+  for (const c of CCTP_CHAINS) {
+    if (!url.startsWith(`${c.explorer}/tx/`)) continue;
+    const h = url.slice(c.explorer.length + 4);
+    if (/^0x[0-9a-fA-F]{64}$/.test(h)) return { chain: c.id, hash: h.toLowerCase() };
+  }
   return null;
 }
+
+const txUrl = (chain: ProofChain, hash: string) => (chain === "stellar-testnet" ? stellarTxUrl(hash) : evmTxUrl(chainById(chain)!, hash));
 
 /**
  * Turn one demo run into a proof document. Every link must be in the audit DB
@@ -115,11 +116,11 @@ export function buildProof(
         if (db.errorCode !== null) expect.code = db.errorCode;
         else expect.auth = true;
       }
-      if (t.chain === "base-sepolia") {
-        if (!recipient) throw new Error(`Row ${r.row}: Base tx without a known recipient.`);
+      if (t.chain !== "stellar-testnet") {
+        if (!recipient) throw new Error(`Row ${r.row}: cross-chain tx without a known recipient.`);
         expect.usdcTo = recipient;
       }
-      return { chain: t.chain, hash: t.hash, url: t.chain === "stellar-testnet" ? stellarTxUrl(t.hash) : baseTxUrl(t.hash), role: db.role, expect, ledger: db.ledger };
+      return { chain: t.chain, hash: t.hash, url: txUrl(t.chain, t.hash), role: db.role, expect, ledger: db.ledger };
     });
     return { row: r.row, title: r.title, txs };
   });
@@ -140,7 +141,6 @@ export function buildProof(
 export interface Endpoints {
   horizonUrl: string;
   rpcUrl: string;
-  baseSepoliaRpcUrl: string;
 }
 
 export interface CheckResult {
@@ -228,18 +228,16 @@ export async function checkTx(tx: ProofTx, ep: Endpoints, rawPath: string, save:
       result = { ok, found: `failed (ledger ${hb.ledger}) with ${what || "no error in events"}`, source };
     }
   } else {
-    const r = await jsonRpc(ep.baseSepoliaRpcUrl, "eth_getTransactionReceipt", [tx.hash]);
-    const rc = (r.body as { result?: { status?: string; blockNumber?: string; logs?: Array<{ address: string; topics: string[] }> } } | null)?.result;
-    if (!rc) return { ok: false, found: "receipt not found on Base Sepolia", source: "n/a" };
+    const c = chainById(tx.chain);
+    if (!c) return { ok: false, found: `unknown chain ${tx.chain}`, source: "n/a" };
+    const rc = await getReceipt(c, tx.hash);
+    if (!rc) return { ok: false, found: `receipt not found on ${c.name}`, source: "n/a" };
     record.receipt = rc;
-    const to = (tx.expect.usdcTo ?? "").toLowerCase().replace(/^0x/, "");
-    const paid = (rc.logs ?? []).some(
-      (l) => l.address.toLowerCase() === BASE_SEPOLIA_USDC.toLowerCase() && l.topics[0] === TRANSFER_TOPIC && (l.topics[2] ?? "").toLowerCase().endsWith(to),
-    );
+    const paid = usdcPaidTo(c, rc, tx.expect.usdcTo ?? "");
     const okStatus = rc.status === "0x1";
     result = {
-      ok: okStatus && paid,
-      found: !okStatus ? "reverted on Base Sepolia" : paid ? `succeeded (block ${Number(rc.blockNumber)}), USDC paid to ${tx.expect.usdcTo}` : "succeeded, but no USDC transfer to the supplier",
+      ok: okStatus && paid !== null,
+      found: !okStatus ? `reverted on ${c.name}` : paid !== null ? `succeeded on ${c.name} (block ${Number(rc.blockNumber)}), ${(Number(paid) / 1e6).toFixed(2)} USDC paid to ${tx.expect.usdcTo}` : "succeeded, but no USDC transfer to the supplier",
       source: "n/a",
     };
   }
@@ -252,7 +250,7 @@ export async function checkTx(tx: ProofTx, ep: Endpoints, rawPath: string, save:
 
 // ---------------------------------------------------------------- report
 
-const chainName = (c: ProofChain) => (c === "stellar-testnet" ? "Stellar testnet" : "Base Sepolia");
+export const chainName = (c: ProofChain) => (c === "stellar-testnet" ? "Stellar testnet" : (chainById(c)?.name ?? c));
 const short = (h: string) => `${h.slice(0, 10)}…${h.slice(-6)}`;
 
 export function renderMarkdown(doc: ProofDoc, results: Map<string, CheckResult>): string {

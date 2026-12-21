@@ -1,5 +1,5 @@
 // npm run verify: re-check the published proof (proof/latest.json) against
-// Stellar testnet and Base Sepolia. Needs no keys and no .env. Uses the saved
+// Stellar testnet and the destination chains of cross-chain payments. Needs no keys and no .env. Uses the saved
 // raw record for a refusal's error number once Stellar RPC's 7-day window has passed.
 import fs from "node:fs";
 import path from "node:path";
@@ -15,7 +15,7 @@ if (!fs.existsSync(file)) {
   process.exit(1);
 }
 const doc = JSON.parse(fs.readFileSync(file, "utf8")) as ProofDoc;
-console.log(`Checking the proof captured ${doc.capturedAt.slice(0, 10)} (demo run ${doc.runId}) on Stellar testnet and Base Sepolia.\nVault: ${doc.vault.url}\n`);
+console.log(`Checking the proof captured ${doc.capturedAt.slice(0, 10)} (demo run ${doc.runId}) on Stellar testnet and each payment's destination chain.\nVault: ${doc.vault.url}\n`);
 let bad = 0;
 let saved = 0;
 try {

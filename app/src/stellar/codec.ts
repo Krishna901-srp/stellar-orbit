@@ -2,6 +2,7 @@
 // Structs are ScMaps with symbol keys in sorted order; enums are Vec[Symbol, ...fields].
 import { Address, nativeToScVal, scValToNative, xdr } from "@stellar/stellar-sdk";
 import type { CctpConfig, Dest, PayeeEntry, Proposal, Rules, Units } from "../agent/types.ts";
+import { domainName } from "../cctp/chains.ts";
 import { bytes32HexToEvm } from "../cctp/evm.ts";
 
 export const DECIMALS = 7;
@@ -102,11 +103,11 @@ export function destKey(d: Dest): string {
   return d.kind === "stellar" ? `stellar:${d.address}` : `cctp:${d.domain}:${d.recipientHex}`;
 }
 
-/** Human form: the G… address, or "0x… on Base Sepolia". */
+/** Human form: the G… address, or "0x… on Base Sepolia" (any CCTP chain). */
 export function destText(d: Dest): string {
   if (d.kind === "stellar") return d.address;
   const evm = bytes32HexToEvm(d.recipientHex);
-  const chain = d.domain === 6 ? "Base Sepolia" : `CCTP domain ${d.domain}`;
+  const chain = domainName(d.domain);
   return `${evm ?? "0x" + d.recipientHex} on ${chain}`;
 }
 

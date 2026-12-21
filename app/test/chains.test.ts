@@ -46,3 +46,31 @@ test("a mint counts only USDC from the chain's own USDC contract to the supplier
   assert.equal(usdcPaidTo(c, { status: "0x1", logs: [log("0x" + "9".repeat(40), acme, 1_000_000n)] }, acme), null, "fake token");
   assert.equal(usdcPaidTo(c, { status: "0x1", logs: [log(c.usdc, "0x" + "2".repeat(40), 1_000_000n)] }, acme), null, "someone else");
 });
+
+test("an audit log made before W2 is migrated: old rows kept, new chains accepted", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { DatabaseSync } = await import("node:sqlite");
+  const { AuditDb } = await import("../src/audit/db.ts");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "warden-mig-"));
+  const file = path.join(dir, "warden.db");
+  const fresh = new AuditDb(file); // current schema…
+  fresh.close();
+  const raw = new DatabaseSync(file); // …turned back into the pre-W2 CHECK
+  const old = (raw.prepare("SELECT sql FROM sqlite_master WHERE name = 'chain_txs'").get() as { sql: string }).sql;
+  const pre = old.replace(/CHECK \(chain IN \([^)]*\)\)/, "CHECK (chain IN ('stellar-testnet','base-sepolia'))");
+  raw.exec("DROP TABLE chain_txs");
+  raw.exec(pre);
+  raw.prepare("INSERT INTO chain_txs(chain, role, tx_hash, status, explorer_url, at) VALUES ('base-sepolia','cctp_mint','0xold','success','u','t')").run();
+  assert.throws(() => raw.prepare("INSERT INTO chain_txs(chain, role, tx_hash, status, explorer_url, at) VALUES ('arc-testnet','cctp_mint','0xnew','success','u','t')").run());
+  raw.close();
+
+  const db = new AuditDb(file); // migrates on open
+  db.addTx({ actionId: null, chain: "arc-testnet", role: "cctp_mint", hash: "0xnew", status: "success" });
+  const rows = db.db.prepare("SELECT chain, tx_hash FROM chain_txs ORDER BY id").all() as Array<{ chain: string; tx_hash: string }>;
+  assert.deepEqual(rows.map((r) => `${r.chain}:${r.tx_hash}`), ["base-sepolia:0xold", "arc-testnet:0xnew"]);
+  db.close();
+  new AuditDb(file).close(); // second open: nothing to do
+  fs.rmSync(dir, { recursive: true });
+});

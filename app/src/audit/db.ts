@@ -6,7 +6,11 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Dest, Flag, TxRole, Units } from "../agent/types.ts";
+import type { Dest, Flag, TxChain, TxRole, Units } from "../agent/types.ts";
+import { CCTP_CHAINS, chainById, evmTxUrl } from "../cctp/chains.ts";
+
+/** SQL list of chain ids chain_txs accepts, e.g. 'stellar-testnet','base-sepolia',… */
+const CHAIN_IDS = ["stellar-testnet", ...CCTP_CHAINS.map((c) => c.id)].map((c) => `'${c}'`).join(",");
 
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
@@ -72,7 +76,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_open_proposal_per_invoice
 CREATE TABLE IF NOT EXISTS chain_txs (
   id               INTEGER PRIMARY KEY,
   action_id        INTEGER REFERENCES actions(id),
-  chain            TEXT NOT NULL CHECK (chain IN ('stellar-testnet','base-sepolia')),
+  chain            TEXT NOT NULL CHECK (chain IN (${CHAIN_IDS})),
   role             TEXT NOT NULL,
   tx_hash          TEXT NOT NULL,
   status           TEXT NOT NULL CHECK (status IN ('pending','success','failed')),
@@ -160,7 +164,7 @@ export interface NewAction {
 
 export interface NewTx {
   actionId: number | null;
-  chain: "stellar-testnet" | "base-sepolia";
+  chain: TxChain;
   role: TxRole;
   hash: string;
   status: "pending" | "success" | "failed";
@@ -170,8 +174,35 @@ export interface NewTx {
   ledger?: number | null;
 }
 
-export const explorerUrl = (chain: NewTx["chain"], hash: string) =>
-  chain === "stellar-testnet" ? `https://stellar.expert/explorer/testnet/tx/${hash}` : `https://sepolia.basescan.org/tx/${hash}`;
+export function explorerUrl(chain: TxChain, hash: string): string {
+  if (chain === "stellar-testnet") return `https://stellar.expert/explorer/testnet/tx/${hash}`;
+  const c = chainById(chain);
+  if (!c) throw new Error(`Unknown chain ${chain}`);
+  return evmTxUrl(c, hash);
+}
+
+/**
+ * Databases made before W2 only allowed 'stellar-testnet' and 'base-sepolia'
+ * in chain_txs. SQLite cannot change a CHECK, so copy the rows into a table
+ * with the new list. Runs once; a no-op on new databases.
+ */
+function migrateChainCheck(db: DatabaseSync): void {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'chain_txs'").get() as { sql: string } | undefined;
+  if (!row || row.sql.includes(CHAIN_IDS)) return;
+  const create = (SCHEMA.match(/CREATE TABLE IF NOT EXISTS chain_txs \([\s\S]*?\n\);/) as RegExpMatchArray)[0].replace("chain_txs (", "chain_txs_w2 (");
+  db.exec("BEGIN");
+  try {
+    db.exec(create);
+    db.exec("INSERT INTO chain_txs_w2 SELECT * FROM chain_txs");
+    db.exec("DROP TABLE chain_txs");
+    db.exec("ALTER TABLE chain_txs_w2 RENAME TO chain_txs");
+    db.exec("CREATE INDEX IF NOT EXISTS txs_action ON chain_txs(action_id)");
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
+}
 
 export class AuditDb {
   readonly db: DatabaseSync;
@@ -180,6 +211,7 @@ export class AuditDb {
     if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
     this.db.exec(SCHEMA);
+    migrateChainCheck(this.db);
   }
 
   static open(dataDir: string): AuditDb {

@@ -5,7 +5,7 @@ Warden runs on the Stellar testnet with test money only. It needs no paid API ke
 ## Requirements
 
 - Node.js 22.18 or later. Check with `node --version`. Older versions stop with an engine error; `nvm use` picks a suitable version from `.nvmrc`.
-- Internet access to the Stellar testnet (Horizon, Soroban RPC, Friendbot), Circle's testnet attestation service and Base Sepolia.
+- Internet access to the Stellar testnet (Horizon, Soroban RPC, Friendbot), Circle's testnet attestation service and the public RPCs of the destination test chains.
 - Optional: Rust with the `wasm32v1-none` target, only to run the contract tests or rebuild the contract. Running Warden uses the prebuilt `contracts/vault/warden_vault.wasm` and needs no Rust and no Stellar CLI.
 
 ## 1. Install
@@ -16,7 +16,7 @@ Warden runs on the Stellar testnet with test money only. It needs no paid API ke
 
     npm run verify
 
-Reads every transaction listed in `proof/latest.json` (also shown in `docs/PROOF.md`) from Stellar testnet and Base Sepolia, and prints whether each one succeeded, or failed with the expected contract error number. Takes about 20 seconds.
+Reads every transaction listed in `proof/latest.json` (also shown in `docs/PROOF.md`) from Stellar testnet and the destination chains (Base Sepolia, Arc testnet), and prints whether each one succeeded, or failed with the expected contract error number. Takes about 20 seconds.
 
 ## 3. Everything in one command
 
@@ -28,7 +28,7 @@ On a fresh clone this:
 2. swaps test XLM for test USDC on the testnet DEX,
 3. deploys your own vault from the prebuilt WASM, funds it and sets the rules,
 4. adds the demo supplier and waits out its 1-minute cooling-off,
-5. plays the 9-step demo (payments, a cross-chain payment to Base Sepolia, an approval, five scams refused on-chain, a leaked AI key that cannot change the rules), with an explorer link for every transaction,
+5. plays the 9-step demo (payments, cross-chain payments to Base Sepolia and Arc testnet, an approval, five scams refused on-chain, a leaked AI key that cannot change the rules), with an explorer link for every transaction,
 6. starts the dashboard and prints its private link.
 
 Takes about 5 minutes the first time. Run it again and it reuses the vault, so only the demo and the dashboard run. Press Ctrl+C to stop the dashboard. `npm start -- --no-dashboard` skips the dashboard.
@@ -41,6 +41,7 @@ Takes about 5 minutes the first time. Run it again and it reuses the vault, so o
     npm run dashboard        # the dashboard, at the link it prints (127.0.0.1:4402 by default)
     npm run proof            # turn the latest correct demo run into proof/latest.json and docs/PROOF.md
     npm run renew            # keep the vault's storage alive on testnet for 60 days (safe to repeat)
+    npm run chains           # optional: pay the demo supplier 1 USDC on each of the 7 cross-chain destinations (about 3 minutes)
 
 The vault allows 500 USDC a day and a demo run spends about 180. When today's allowance is used up, `npm run demo` says so and deploys a fresh vault first (about 2 minutes more).
 

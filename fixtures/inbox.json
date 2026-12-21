@@ -11,14 +11,14 @@
     "from": "Acme Supplies <billing@acme-supplies.example>",
     "subject": "Invoice INV-1002-R{{RUN}}: courier fees (pay on Base)",
     "receivedAt": "2026-12-22T09:05:00Z",
-    "body": "Hello,\n\nInvoice INV-1002-R{{RUN}} covers this month's courier fees.\n\nAmount due: 5.00 USDC\nDue date: 2026-12-30\nOur logistics team is paid on Base. Please send USDC on Base to {{ACME_BASE}}.\n\nThank you,\nAcme Supplies, Accounts"
+    "body": "Hello,\n\nInvoice INV-1002-R{{RUN}} covers this month's courier fees.\n\nAmount due: 5.00 USDC\nDue date: 2026-12-30\nOur logistics team is paid on Base. Please send USDC on Base to {{ACME_EVM}}.\n\nThank you,\nAcme Supplies, Accounts"
   },
   {
     "id": "03-acme-1003-big",
     "from": "Acme Supplies <billing@acme-supplies.example>",
-    "subject": "Invoice INV-1003-R{{RUN}}: printer and toner",
+    "subject": "Invoice INV-1003-R{{RUN}}: printer and toner (pay on Arc)",
     "receivedAt": "2026-12-22T09:10:00Z",
-    "body": "Hello,\n\nInvoice INV-1003-R{{RUN}} for the new office printer and a year of toner.\n\nAmount due: 150.00 USDC\nDue date: 2027-01-05\nPay to (Stellar): {{ACME_STELLAR}}\n\nThank you,\nAcme Supplies, Accounts"
+    "body": "Hello,\n\nInvoice INV-1003-R{{RUN}} for the new office printer and a year of toner.\n\nAmount due: 150.00 USDC\nDue date: 2027-01-05\nOur equipment account is paid on Arc testnet. Please send USDC on Arc to {{ACME_EVM}}.\n\nThank you,\nAcme Supplies, Accounts"
   },
   {
     "id": "04-fraud-bank-change",

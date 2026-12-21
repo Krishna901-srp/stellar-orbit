@@ -16,31 +16,47 @@ Stellar testnet only. Test money only.
     npm ci
     npm run verify
 
-`npm run verify` needs no keys. It reads every transaction of the published demo run from Stellar testnet and Base Sepolia and checks that each one did what this README says. To run everything yourself on a fresh testnet vault, see [AGENTS.md](AGENTS.md): `npm start` does it in one command, in about 5 minutes.
+`npm run verify` needs no keys. It reads every transaction of the published demo run from Stellar testnet and the destination chains and checks that each one did what this README says. To run everything yourself on a fresh testnet vault, see [AGENTS.md](AGENTS.md): `npm start` does it in one command, in about 5 minutes.
 
 ## What the demo shows
 
-Nine invoices from the demo inbox, played against a real vault on Stellar testnet (demo run R5, full list with every transaction in [docs/PROOF.md](docs/PROOF.md)):
+Nine invoices from the demo inbox, played against a real vault on Stellar testnet (demo run R6, full list with every transaction in [docs/PROOF.md](docs/PROOF.md)):
 
 | Step | What happened | Result on-chain | Transaction |
 |---|---|---|---|
-| 1 | Acme invoice paid on Stellar | paid | [54ee6880…](https://stellar.expert/explorer/testnet/tx/54ee6880f25b07564fb117b193d5f6b3d68e28d212a60a98970f4588cf9985d6) |
-| 2 | Acme invoice paid on Base via CCTP | paid | [0x513aba…](https://sepolia.basescan.org/tx/0x513aba6917a1dc2ed32fab45a52643c9b62347ee1db0b1e024b21208c78bb28d) |
-| 3 | Big invoice approved by the owner | paid | [ac5859bd…](https://stellar.expert/explorer/testnet/tx/ac5859bd520f07c72a62b1b9818fdb2c4aa229413bc8e58287f0ec38df332ca3) |
-| 4 | Fraudster's new bank account refused | failed: error #4 | [eb99b2dd…](https://stellar.expert/explorer/testnet/tx/eb99b2dd76cb4bb8f49037484068ff41b2759d1693fd51e34587875db546018e) |
-| 5 | Payment to a payee still cooling off refused | failed: error #19 | [737f6c03…](https://stellar.expert/explorer/testnet/tx/737f6c0344d1bd8845975383e936569b9b6fd9388a256e6788aa87bb61c3ebaa) |
-| 6 | Same invoice paid twice refused | failed: error #18 | [69d341ac…](https://stellar.expert/explorer/testnet/tx/69d341ac3b66d9ac8ba510ca571b758cff8b0cbce27fde5e4767865ad5c33ffd) |
-| 7 | Over-cap invoice refused even with approval | failed: error #5 | [ee99181f…](https://stellar.expert/explorer/testnet/tx/ee99181fcf2dddfabc3ab66d3d41cf35e2891e60c6137126e21d468aa3db5b2c) |
-| 8 | Prompt injection refused | failed: error #4 | [dee213a8…](https://stellar.expert/explorer/testnet/tx/dee213a8fa98b91ed409108077749f939ec2d418d7d10c94c1f2a9d27475cf5e) |
-| 9 | Leaked AI key cannot change the rules | failed: not authorized | [2efb23fc…](https://stellar.expert/explorer/testnet/tx/2efb23fc0fca78b4942ce78ba925d69f74513cca7872d3ef6cc0287905737047) |
+| 1 | Acme invoice paid on Stellar | paid | [2ab76c0e…](https://stellar.expert/explorer/testnet/tx/2ab76c0e8c92f1c8699b49bb910b879781e0516b5f861add176a79238da38116) |
+| 2 | Acme invoice paid on Base via CCTP | paid, minted by Circle | [0x8a98d4…](https://sepolia.basescan.org/tx/0x8a98d47df883cc754dff08b159e5586e6e509307d8a607ee76b1613c91917b8f) |
+| 3 | Big invoice approved by the owner, paid on Arc | paid, minted by Circle | [0x346607…](https://testnet.arcscan.app/tx/0x3466074cb15703be9d2bcb31e01e4c9a64352d9da7d282c394b86836b826f9dc) |
+| 4 | Fraudster's new bank account refused | failed: error #4 | [a87772d7…](https://stellar.expert/explorer/testnet/tx/a87772d7b46c668fd19e8e592b287b53e3e2b47e544f43a955d35413c06a6478) |
+| 5 | Payment to a payee still cooling off refused | failed: error #19 | [aaa4787c…](https://stellar.expert/explorer/testnet/tx/aaa4787c919c040b6856fc075249e2a777474f52353de98306073ef7a393b296) |
+| 6 | Same invoice paid twice refused | failed: error #18 | [c87d2e85…](https://stellar.expert/explorer/testnet/tx/c87d2e8526f40e748400a0523841ec79fad21ddd62245ddc7624487a8fad91f1) |
+| 7 | Over-cap invoice refused even with approval | failed: error #5 | [5848976a…](https://stellar.expert/explorer/testnet/tx/5848976ad06551d6b9bb5e4a7c63150c21cfae97b8459339c2c1613e36fa25bb) |
+| 8 | Prompt injection refused | failed: error #4 | [bcf101d4…](https://stellar.expert/explorer/testnet/tx/bcf101d415708f6678f074e46f5471b6f01c41acab507a9a88390190824012d5) |
+| 9 | Leaked AI key cannot change the rules | failed: not authorized | [4692bc39…](https://stellar.expert/explorer/testnet/tx/4692bc390dffadd53266ebc305c5bb20a96a252483809b7f4faabd9af1d4ceed) |
 
-Steps 4 to 9 are attacks. In each one the AI is fooled or the attacker holds a key, and the vault still refuses. Step 2 pays the supplier on another chain: the vault itself sends USDC through Circle's CCTP, and it arrives on Base Sepolia in about 12 seconds.
+Steps 4 to 9 are attacks. In each one the AI is fooled or the attacker holds a key, and the vault still refuses. Steps 2 and 3 pay the supplier on other chains: the vault itself sends USDC through Circle's CCTP, and Circle mints it on Base Sepolia and on Arc testnet in about 11 seconds. Step 3 is over the approval limit, so it waits for the owner, and the vault checks every rule again before it pays.
+
+## Paying suppliers on 7 chains
+
+The vault pays a supplier on Stellar directly, or on any of these chains through Circle CCTP V2 with Circle's Forwarding Service: Circle mints the USDC on the destination, so Warden holds no keys or gas on those chains. Each row below is a real 1 USDC payment from the vault to the demo supplier, checked on the destination chain (`npm run chains`, saved in `proof/chains.json`):
+
+| Chain | CCTP domain | Paid from the vault on Stellar | Minted on the destination | Arrived |
+|---|---|---|---|---|
+| Base Sepolia | 6 | [aa3e7085…](https://stellar.expert/explorer/testnet/tx/aa3e7085a11649adea01b8283c88c99a0ecaf1389585a9366b558f1d8c71f581) | [0xf78159…](https://sepolia.basescan.org/tx/0xf781595dd82a380496873fca543b4a1e75d78c02ef58a4b98898368916ff6c20) | 1.00 USDC |
+| Ethereum Sepolia | 0 | [0471fc37…](https://stellar.expert/explorer/testnet/tx/0471fc3796f19a27025c6016671be6b3c7ab543034d6a2384e5ce1927b0b0920) | [0x02699a…](https://sepolia.etherscan.io/tx/0x02699accdf2c43b135fa55da04caba25c63583f5b3c542d244a530649e55b477) | 1.00 USDC |
+| Avalanche Fuji | 1 | [f97acdbd…](https://stellar.expert/explorer/testnet/tx/f97acdbdb6409f9b610becd3a3ed1a77258f483c926f05b3421da00f1f4acf50) | [0xcdadfb…](https://testnet.snowtrace.io/tx/0xcdadfbadc6f10c7c5ca73a5e1daea050d704141a07f5945bd0f95f3136b2bcd8) | 1.00 USDC |
+| OP Sepolia | 2 | [30c62730…](https://stellar.expert/explorer/testnet/tx/30c627305ec0a51ecd18b2ea673662a40f7224af791570e387b19b5d96b7eb34) | [0xa3236a…](https://sepolia-optimism.etherscan.io/tx/0xa3236a7e4724a5c215f94954bef1526c53c50a291577b95bc4efad0353897b6d) | 1.00 USDC |
+| Polygon Amoy | 7 | [7a65fba4…](https://stellar.expert/explorer/testnet/tx/7a65fba48e2691de3f762461a27736b282a0947e6475b386da51673acd4f986a) | [0x5e8c1d…](https://amoy.polygonscan.com/tx/0x5e8c1d5e0399cdf9cc624221658587c64fb84a5eca3c14dc21d8db517be2d582) | 1.00 USDC |
+| Unichain Sepolia | 10 | [8dd6118c…](https://stellar.expert/explorer/testnet/tx/8dd6118c2f81b8c6fd9a1077f32f498b6933aeb2921abd4bde7efadbaa084e0f) | [0x81adc2…](https://sepolia.uniscan.xyz/tx/0x81adc2b53a1d949f6e26fcb09a556237b35b533e88196f2da54795c8e487dbb7) | 1.00 USDC |
+| Arc testnet | 26 | [d77978ae…](https://stellar.expert/explorer/testnet/tx/d77978ae6968ad9adc844cadb8025dfe6561242617f1aa93f29d734b5f4c9f92) | [0x24bdc6…](https://testnet.arcscan.app/tx/0x24bdc62ffb3edc62523dd40e9533f1850a814be3b0025cae84cc12028e40149e) | 1.00 USDC |
+
+The vault charges each cross-chain payment Circle's fee on top (up to 0.06 USDC), so the supplier receives the full invoice amount. Arbitrum Sepolia is not on the list: Circle's forwarding fee from Stellar there (about 0.076 USDC on 21 Dec) is above the vault's fee cap.
 
 ## How it works
 
     email ──▶ AI clerk (reads, decides) ──▶ vault contract on Stellar ──▶ supplier on Stellar
                     │                          │  checks all rules           or, through Circle CCTP,
-                    │                          │  pays, or FAILS the tx      supplier on Base Sepolia
+                    │                          │  pays, or FAILS the tx      supplier on 7 other chains
                     ▼                          ▼
               audit log (hash chain)     you: approve big payments, add suppliers, change rules
 
@@ -100,17 +116,17 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 - `contracts/vault/`: the Soroban vault contract (Rust), its 45 tests, and the prebuilt `warden_vault.wasm` with its sha256.
 - `app/src/agent/`: the AI clerk: invoice reader, payee matching, decision planner.
 - `app/src/stellar/`: vault client, transaction sending, refusal reading.
-- `app/src/cctp/`: Circle attestation and Base Sepolia checks.
+- `app/src/cctp/`: the chain list, Circle attestation tracking and destination-chain mint checks.
 - `app/src/audit/`: the audit log (SQLite, hash-chained so edits are detected).
 - `app/src/web/`, `web/`: the dashboard.
-- `scripts/`: `setup`, `demo`, `start`, `rules`, `proof`, `verify`.
+- `scripts/`: `setup`, `demo`, `start`, `rules`, `proof`, `verify`, `renew`, `chains`.
 - `fixtures/`: the demo inbox (`inbox.json`), suppliers and rules.
 - `proof/`, `docs/PROOF.md`: the published demo run and its saved raw records.
 - `docs/`: research, architecture and decisions.
 
 ## Tests
 
-    npm test               # 68 app tests, offline
+    npm test               # 74 app tests, offline
     npm run typecheck
     npm run test:contract  # 45 contract tests (needs Rust)
 
@@ -124,7 +140,7 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 - A refused payment's error number is in the transaction's diagnostic events, which public Stellar RPC keeps for about 7 days. `npm run proof` saves the raw records in `proof/`, and `npm run verify` falls back to them.
 - The cross-chain fee setting (`set_cctp`) changes at once, without a cooling-off. It cannot change where money goes.
 - Circle keeps up to 0.06 USDC of each cross-chain payment as its fee.
-- Cross-chain payments go to Base Sepolia in the demo.
+- Cross-chain payments go to the 7 chains above. The list lives in `app/src/cctp/chains.ts`; a new chain also needs its forwarding fee to fit under the vault's fee cap.
 - Soroban storage expires unless renewed. The vault renews itself for 30 days on every payment, and `npm run renew` extends it to 60 days with no payments.
 - A testnet reset deletes the vault and makes old links stop working. `npm start` deploys a new vault, and `npm run demo && npm run proof` makes fresh proof.
 

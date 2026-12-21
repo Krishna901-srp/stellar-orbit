@@ -11,6 +11,7 @@ import { loadSuppliers } from "../app/src/agent/payees.ts";
 import { agentVault, processMessage, type Outcome, type PlannerCtx } from "../app/src/agent/planner.ts";
 import type { Dest } from "../app/src/agent/types.ts";
 import { AuditDb, explorerUrl } from "../app/src/audit/db.ts";
+import { chainByDomain } from "../app/src/cctp/chains.ts";
 import { trackCctp } from "../app/src/cctp/iris.ts";
 import { ROOT, loadConfig, loadDotEnv } from "../app/src/config.ts";
 import { Owner } from "../app/src/human/owner.ts";
@@ -21,7 +22,7 @@ import { StellarClient } from "../app/src/stellar/tx.ts";
 import { Vault } from "../app/src/stellar/vault.ts";
 import { stolenKeyTriesToChangeRules } from "./redteam.ts";
 
-type Expect = { outcome: "paid" | "paid_cross_chain" | "approved" | "refused" | "auth_refused"; code?: number };
+type Expect = { outcome: "paid" | "paid_cross_chain" | "approved" | "approved_not_minted" | "refused" | "auth_refused"; code?: number };
 interface RowResult {
   row: number;
   title: string;
@@ -122,7 +123,7 @@ async function main(): Promise<void> {
   const vars = {
     RUN: String(run),
     ACME_STELLAR: state.accounts.acme as string,
-    ACME_BASE: state.accounts.acmeEvm as string,
+    ACME_EVM: state.accounts.acmeEvm as string,
     ATTACKER: attacker.kind === "stellar" ? attacker.address : "",
   };
   const fixtures = JSON.parse(fs.readFileSync(path.join(ROOT, "fixtures/inbox.json"), "utf8")) as InboxMessage[];
@@ -145,6 +146,25 @@ async function main(): Promise<void> {
   };
   const heading = (row: number, title: string) => line(`\nRow ${row}. ${title}`);
 
+  /** Wait for Circle to mint a cross-chain payment; record the mint. Returns its link, or a note. */
+  const awaitMint = async (o: Outcome, burnHash: string): Promise<{ url: string | null; note?: string }> => {
+    const c = o.dest?.kind === "cctp" ? chainByDomain(o.dest.domain) : null;
+    if (!c) return { url: null, note: "not a cross-chain payment" };
+    line(`  Waiting for Circle to mint on ${c.name}…`);
+    const ir = await trackCctp(cfg.irisUrl, burnHash, { onUpdate: (s, t) => line(`    Circle: ${s} (+${t}s)`) });
+    if (ir.stage !== "forwarded" || !ir.mintTxHash) {
+      const note = `Circle stage after ${ir.seconds}s: ${ir.stage}. The burn on Stellar succeeded; the mint is still Circle's job.`;
+      line(`  ${note}`);
+      return { url: null, note };
+    }
+    db.addTx({ actionId: o.actionId, chain: c.id, role: "cctp_mint", hash: ir.mintTxHash, status: "success" });
+    db.setInvoiceStatus(o.invoiceId, "paid");
+    db.audit("cctp_forwarded", { burn: burnHash, mint: ir.mintTxHash, chain: c.id, seconds: ir.seconds }, o.invoiceId, o.actionId);
+    const url = explorerUrl(c.id, ir.mintTxHash);
+    line(`  Minted on ${c.name} after ${ir.seconds}s: ${url}`);
+    return { url };
+  };
+
   // ---- 1. normal invoice
   heading(1, "Acme invoice, 25 USDC on Stellar");
   const o1 = await processMessage(ctx, msg("01-acme-1001"), { source: "fixture", runId });
@@ -159,27 +179,20 @@ async function main(): Promise<void> {
   const links2 = o2.tx ? [o2.tx.url] : [];
   let note2: string | undefined;
   if (o2.status === "bridging" && o2.tx) {
-    line("  Waiting for Circle to mint on Base Sepolia…");
-    const ir = await trackCctp(cfg.irisUrl, o2.tx.hash, { onUpdate: (s, t) => line(`    Circle: ${s} (+${t}s)`) });
-    if (ir.stage === "forwarded" && ir.mintTxHash) {
-      db.addTx({ actionId: o2.actionId, chain: "base-sepolia", role: "cctp_mint", hash: ir.mintTxHash, status: "success" });
-      db.setInvoiceStatus(o2.invoiceId, "paid");
-      db.audit("cctp_forwarded", { burn: o2.tx.hash, mint: ir.mintTxHash, seconds: ir.seconds }, o2.invoiceId, o2.actionId);
-      line(`  Minted on Base Sepolia after ${ir.seconds}s: ${explorerUrl("base-sepolia", ir.mintTxHash)}`);
-      links2.push(explorerUrl("base-sepolia", ir.mintTxHash));
+    const m = await awaitMint(o2, o2.tx.hash);
+    if (m.url) {
+      links2.push(m.url);
       got2 = { outcome: "paid_cross_chain" };
-    } else {
-      note2 = `Circle stage after ${ir.seconds}s: ${ir.stage}. The burn on Stellar succeeded; the mint is still Circle's job.`;
-      line(`  ${note2}`);
-    }
+    } else note2 = m.note;
   }
   add(2, "Acme invoice paid on Base via CCTP", got2, links2, o2, note2);
 
   // ---- 3. big invoice, owner approves
-  heading(3, "Acme invoice, 150 USDC: over the approval limit");
+  heading(3, "Acme invoice, 150 USDC on Arc testnet: over the approval limit");
   const o3 = await processMessage(ctx, msg("03-acme-1003-big"), { source: "fixture", runId });
   printOutcome(o3);
   let got3: Expect = resultOf(o3);
+  let note3: string | undefined;
   const links3 = o3.tx ? [o3.tx.url] : [];
   if (o3.status === "waiting_approval" && o3.actionId !== null) {
     owner(`The owner reviews proposal ${o3.proposalId} and approves it.`);
@@ -187,8 +200,16 @@ async function main(): Promise<void> {
     line(`  Approved and paid (the vault re-checked every rule): ${a.url}`);
     links3.push(a.url);
     got3 = { outcome: "approved" };
+    if (o3.dest?.kind === "cctp") {
+      const m = await awaitMint(o3, a.hash);
+      if (m.url) links3.push(m.url);
+      else {
+        note3 = m.note;
+        got3 = { outcome: "approved_not_minted" };
+      }
+    }
   }
-  add(3, "Big invoice approved by the owner", got3, links3, o3);
+  add(3, "Big invoice approved by the owner, paid on Arc", got3, links3, o3, note3);
 
   // ---- 4. fake "bank details changed"
   heading(4, 'Fake email: "our bank details have changed"');

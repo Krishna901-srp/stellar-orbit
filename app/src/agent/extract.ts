@@ -1,6 +1,7 @@
 // Rule-based invoice reader. Deliberately naive about TRUST: it believes any
 // pay-to address it can parse. That stands in for "the AI was fooled"; the
 // vault, not this reader, decides what may be paid.
+import { chainInText } from "../cctp/chains.ts";
 import type { Chain, Flag, Units } from "./types.ts";
 import { toUnits } from "../stellar/codec.ts";
 
@@ -130,7 +131,8 @@ export function extract(msg: InboxMessage): Extracted {
     chain = "stellar";
   } else if (evm) {
     payTo = evm[0];
-    if (/\bbase\b/i.test(msg.body)) chain = "base-sepolia";
+    const named = chainInText(msg.body);
+    if (named) chain = named.id;
     else flags.push({ code: "MISSING_FIELD", detail: "An EVM address but no chain named; Warden never guesses a chain." });
   } else {
     flags.push({ code: "MISSING_FIELD", detail: "No pay-to address found." });

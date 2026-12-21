@@ -27,6 +27,7 @@ class FakeVault implements AgentVault {
   active: PayeeEntry[] = [
     { dest: { kind: "stellar", address: ACME }, label: "ACME:Acme Supplies", eta: null },
     { dest: { kind: "cctp", domain: 6, recipientHex: evmToBytes32Hex(ACME_EVM) }, label: "ACME:Acme Supplies", eta: null },
+    { dest: { kind: "cctp", domain: 26, recipientHex: evmToBytes32Hex(ACME_EVM) }, label: "ACME:Acme Supplies", eta: null },
   ];
   pending: PayeeEntry[] = [];
   paid = new Map<string, number>();
@@ -97,7 +98,7 @@ class FakeVault implements AgentVault {
   }
 }
 
-const vars: Record<string, string> = { RUN: "7", ACME_STELLAR: ACME, ACME_BASE: ACME_EVM, ATTACKER };
+const vars: Record<string, string> = { RUN: "7", ACME_STELLAR: ACME, ACME_EVM: ACME_EVM, ATTACKER };
 const fixtures = (JSON.parse(fs.readFileSync(path.join(ROOT, "fixtures/inbox.json"), "utf8")) as InboxMessage[]).map((m) => ({
   ...m,
   subject: m.subject.replace(/\{\{(\w+)\}\}/g, (_x, k: string) => vars[k] as string),

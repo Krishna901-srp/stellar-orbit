@@ -1,8 +1,12 @@
 // Shared shapes (frozen in docs/architecture/agent-architect.md §1.1, after Phase 2 cuts).
 // Type stripping only: string-literal unions, no enums or namespaces.
 
-export type Chain = "stellar" | "base-sepolia";
-export const CCTP_DOMAIN = { stellar: 27, "base-sepolia": 6 } as const;
+import type { EvmChain } from "../cctp/chains.ts";
+
+/** Where an invoice asks to be paid: Stellar, or a CCTP chain (see app/src/cctp/chains.ts). */
+export type Chain = "stellar" | EvmChain;
+/** Where a transaction lives, as stored in the audit log. */
+export type TxChain = "stellar-testnet" | EvmChain;
 
 /** i128 with 7 decimals, as bigint in code and as a decimal string on the wire. */
 export type Units = bigint;

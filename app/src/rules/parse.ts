@@ -5,6 +5,7 @@
 // the chains Warden supports, and the app's own rendered sentences parse back.
 import { StrKey } from "@stellar/stellar-sdk";
 import type { Chain, Rules, Units } from "../agent/types.ts";
+import { CCTP_CHAINS, chainById, chainInText } from "../cctp/chains.ts";
 import { isEvmAddress } from "../cctp/evm.ts";
 import { toUnits } from "../stellar/codec.ts";
 
@@ -74,8 +75,9 @@ function durationSecs(c: string): number | null {
 
 function chainFor(address: string, clause: string): Chain | "unsupported" | null {
   if (/^[GC]/.test(address)) return "stellar";
-  if (/\bbase\b/i.test(clause)) return "base-sepolia";
-  if (/\b(arc|ethereum|eth|sepolia|polygon|arbitrum|optimism|avalanche|solana)\b/i.test(clause)) return "unsupported";
+  const named = chainInText(clause);
+  if (named) return named.id;
+  if (/\b(arbitrum|solana|bnb|bsc|tron)\b/i.test(clause)) return "unsupported";
   return null; // an EVM address with no chain named: ask, never guess
 }
 
@@ -102,11 +104,11 @@ export function parseRules(text: string): ParsedRules {
           continue;
         }
         if (chain === "unsupported") {
-          errors.push(`Wallet ${a.slice(0, 10)}…: Warden pays on Stellar and on Base only.`);
+          errors.push(`Wallet ${a.slice(0, 10)}…: Warden pays on Stellar and on ${CCTP_CHAINS.map((x) => x.short).join(", ")} only.`);
           continue;
         }
         if (chain === "stellar" ? !StrKey.isValidEd25519PublicKey(a) && !StrKey.isValidContract(a) : !isEvmAddress(a)) {
-          errors.push(`Wallet ${a.slice(0, 10)}… is not a valid ${chain === "stellar" ? "Stellar" : "Base"} address (check for a typo).`);
+          errors.push(`Wallet ${a.slice(0, 10)}… is not a valid ${chain === "stellar" ? "Stellar" : (chainById(chain)?.name ?? chain)} address (check for a typo).`);
           continue;
         }
         const name = c

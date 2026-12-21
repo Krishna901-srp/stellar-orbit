@@ -4,7 +4,8 @@
 // is unknown (critic H2). suppliers.json holds names and domains, never addresses.
 import fs from "node:fs";
 import path from "node:path";
-import { CCTP, ROOT } from "../config.ts";
+import { ROOT } from "../config.ts";
+import { chainById, domainName } from "../cctp/chains.ts";
 import { bytes32HexToEvm, evmToBytes32Hex, isEvmAddress } from "../cctp/evm.ts";
 import { destKey, destText } from "../stellar/codec.ts";
 import { invoiceKey, type Extracted } from "./extract.ts";
@@ -42,9 +43,8 @@ export function labelName(label: string): string {
 
 export function toDest(payTo: string, chain: Extracted["chain"]): Dest | null {
   if (chain === "stellar") return { kind: "stellar", address: payTo };
-  if (chain === "base-sepolia" && isEvmAddress(payTo)) {
-    return { kind: "cctp", domain: CCTP.baseSepoliaDomain, recipientHex: evmToBytes32Hex(payTo) };
-  }
+  const c = chain ? chainById(chain) : null;
+  if (c && isEvmAddress(payTo)) return { kind: "cctp", domain: c.domain, recipientHex: evmToBytes32Hex(payTo) };
   return null;
 }
 
@@ -61,7 +61,7 @@ const short = (d: Dest) => {
   const t = d.kind === "stellar" ? d.address : (bytes32HexToEvm(d.recipientHex) ?? d.recipientHex);
   return `${t.slice(0, 6)}…${t.slice(-4)}`;
 };
-const chainName = (d: Dest) => (d.kind === "stellar" ? "Stellar" : d.domain === CCTP.baseSepoliaDomain ? "Base Sepolia" : `CCTP domain ${d.domain}`);
+const chainName = (d: Dest) => (d.kind === "stellar" ? "Stellar" : domainName(d.domain));
 const sameChain = (a: Dest, b: Dest) => a.kind === b.kind && (a.kind === "stellar" || (b.kind === "cctp" && a.domain === b.domain));
 
 export function resolve(ex: Extracted, active: PayeeEntry[], pending: PayeeEntry[], suppliers: Supplier[]): Resolved {

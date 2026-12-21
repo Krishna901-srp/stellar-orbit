@@ -5,6 +5,7 @@
 import crypto from "node:crypto";
 import type { Keypair } from "@stellar/stellar-sdk";
 import { AuditDb, explorerUrl, sha256 } from "../audit/db.ts";
+import { domainName } from "../cctp/chains.ts";
 import { grossUpForCctp } from "../cctp/evm.ts";
 import { destText, fromUnits } from "../stellar/codec.ts";
 import { explain, refusalText } from "../stellar/errors.ts";
@@ -13,7 +14,7 @@ import { SimulationRefused, TxExpired } from "../stellar/tx.ts";
 import type { PayResult, Vault } from "../stellar/vault.ts";
 import { extract, type InboxMessage } from "./extract.ts";
 import { resolve, type Supplier } from "./payees.ts";
-import type { Attempt, CctpConfig, CheckResult, Dest, Flag, PayeeEntry, Rules, Units } from "./types.ts";
+import type { Attempt, CctpConfig, CheckResult, Dest, Flag, PayeeEntry, Rules, TxChain, Units } from "./types.ts";
 
 /** Everything the agent may do. No admin calls: the agent cannot add payees, approve, or change rules. */
 export interface AgentVault {
@@ -51,7 +52,7 @@ export function agentVault(v: Vault, agent: Keypair): AgentVault {
 export type OutcomeStatus = "paid" | "bridging" | "waiting_approval" | "refused" | "held" | "error";
 
 export interface TxLink {
-  chain: "stellar-testnet" | "base-sepolia";
+  chain: TxChain;
   hash: string;
   status: "success" | "failed";
   url: string;
@@ -278,7 +279,7 @@ function reasonFor(
   },
 ): string {
   const who = c.res.supplierDisplay;
-  const where = c.dest.kind === "cctp" ? "Base Sepolia" : "Stellar";
+  const where = c.dest.kind === "cctp" ? domainName(c.dest.domain) : "Stellar";
   if (attempt === "pay") {
     const fee = c.dest.kind === "cctp" ? ` (+${fromUnits(c.amountSent - c.owed)} USDC Circle fee, so ${who} receives the full amount)` : "";
     const due = c.ex.dueDate ? `, due ${c.ex.dueDate}` : "";

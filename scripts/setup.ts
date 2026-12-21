@@ -6,7 +6,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { Address, Asset, Keypair, Operation, scValToNative, rpc } from "@stellar/stellar-sdk";
 import type { Dest, Rules } from "../app/src/agent/types.ts";
+import { type CctpChain, type EvmChain, chainById } from "../app/src/cctp/chains.ts";
 import { evmToBytes32Hex, randomEvmAddress } from "../app/src/cctp/evm.ts";
+
+/** Chains besides Stellar where the demo supplier is paid (steps 2 and 3). */
+const DEMO_CCTP_CHAINS: EvmChain[] = ["base-sepolia", "arc-testnet"];
 import { CCTP, ROOT, loadConfig, loadDotEnv, type Config } from "../app/src/config.ts";
 import { appendEnv, readState, writeState, type State } from "../app/src/ops/state.ts";
 import { addr, cctpToScVal, destText, fromUnits, i128, ONE_USDC, rulesToScVal, toUnits, u64 } from "../app/src/stellar/codec.ts";
@@ -128,11 +132,11 @@ async function main(): Promise<void> {
   state.steps.vaultFunded = state.steps.vaultFunded ?? new Date().toISOString();
   writeState(cfg.dataDir, state);
 
-  // ---- 7. queue Acme (both chains)
+  // ---- 7. queue Acme (Stellar and each demo chain)
   step(7, `Adding supplier "${ACME_LABEL}" (owner action, starts the cooling-off)`);
   const acmeDests: Dest[] = [
     { kind: "stellar", address: kp.acme.publicKey() },
-    { kind: "cctp", domain: CCTP.baseSepoliaDomain, recipientHex: evmToBytes32Hex(cfg.acmeEvmAddress) },
+    ...DEMO_CCTP_CHAINS.map((id): Dest => ({ kind: "cctp", domain: (chainById(id) as CctpChain).domain, recipientHex: evmToBytes32Hex(cfg.acmeEvmAddress) })),
   ];
   const keyOf = (d: Dest) => JSON.stringify(d);
   const active = new Set((await vault.allowlist()).map((p) => keyOf(p.dest)));
