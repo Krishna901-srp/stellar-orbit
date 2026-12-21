@@ -1,5 +1,5 @@
 // Follow a cross-chain payment through Circle: the vault's `pay` burned USDC on
-// Stellar; Circle attests it, and the Forwarding Service mints on Base Sepolia.
+// Stellar; Circle attests it, and the Forwarding Service mints on the destination chain.
 // Port of spikes/cctp-bridge/lib.mjs pollIris (proven on testnet, ≈12 s).
 import { sleep } from "../stellar/tx.ts";
 
@@ -9,7 +9,7 @@ export interface IrisResult {
   stage: CctpStage;
   status: string | null;
   forwardState: string | null;
-  /** Base Sepolia transaction that minted the USDC to the supplier. */
+  /** Destination-chain transaction that minted the USDC to the supplier. */
   mintTxHash: string | null;
   seconds: number;
 }
@@ -18,7 +18,20 @@ interface IrisMessage {
   status?: string;
   forwardState?: string;
   forwardTxHash?: string;
+  destinationMintTxHash?: string;
 }
+
+/**
+ * Circle reports a finished forward as CONFIRMED on some chains and COMPLETE on
+ * others (seen 21 Dec 2026: Base/Ethereum/OP/Unichain vs Avalanche/Polygon/Arc).
+ */
+export function stageOf(m: IrisMessage): CctpStage {
+  const f = (m.forwardState ?? "").toUpperCase();
+  if (f === "CONFIRMED" || f === "COMPLETE") return "forwarded";
+  if (f === "FAILED") return "forward_failed";
+  return m.status === "complete" ? "attested" : "attesting";
+}
+const mintOf = (m: IrisMessage | undefined) => m?.destinationMintTxHash || m?.forwardTxHash || null;
 
 const STELLAR_DOMAIN = 27;
 
@@ -43,12 +56,11 @@ export async function trackCctp(
       if (r.ok) {
         m = ((await r.json()) as { messages?: IrisMessage[] }).messages?.[0];
         if (m) {
-          const stage: CctpStage =
-            m.forwardState === "CONFIRMED" ? "forwarded" : m.forwardState === "FAILED" ? "forward_failed" : m.status === "complete" ? "attested" : "attesting";
+          const stage = stageOf(m);
           if (stage !== last) onUpdate?.(stage, secs());
           last = stage;
           if (stage === "forwarded" || stage === "forward_failed") {
-            return { stage, status: m.status ?? null, forwardState: m.forwardState ?? null, mintTxHash: m.forwardTxHash ?? null, seconds: secs() };
+            return { stage, status: m.status ?? null, forwardState: m.forwardState ?? null, mintTxHash: mintOf(m), seconds: secs() };
           }
         }
       }
@@ -57,5 +69,5 @@ export async function trackCctp(
     }
     await sleep(everyMs);
   }
-  return { stage: "timeout", status: m?.status ?? null, forwardState: m?.forwardState ?? null, mintTxHash: m?.forwardTxHash ?? null, seconds: secs() };
+  return { stage: "timeout", status: m?.status ?? null, forwardState: m?.forwardState ?? null, mintTxHash: mintOf(m), seconds: secs() };
 }
