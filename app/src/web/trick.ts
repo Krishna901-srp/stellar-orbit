@@ -15,6 +15,7 @@ import { explain, ruleSentence, type ErrorInfo } from "../stellar/errors.ts";
 import { submitRefusedPay } from "../stellar/refused.ts";
 import type { StellarClient } from "../stellar/tx.ts";
 import type { Vault } from "../stellar/vault.ts";
+import { chainByDomain } from "../cctp/chains.ts";
 
 export interface Preset {
   id: string;
@@ -223,7 +224,7 @@ export async function record(
   const invoiceKey = (p.invoiceKey as string).slice(0, 64);
   db.upsertInvoice({
     id: invoiceId, messageId: p.msg.id, supplierName: p.supplier ?? "?", supplierSlug: invoiceKey.split("/")[0] ?? null, invoiceNo: invoiceKey.split("/")[1] ?? null,
-    invoiceKey, amount, payTo: destText(dest), chain: dest.kind === "cctp" ? "base-sepolia" : "stellar", dueDate: null, flags: [], status: "new",
+    invoiceKey, amount, payTo: destText(dest), chain: dest.kind === "cctp" ? (chainByDomain(dest.domain)?.id ?? "base-sepolia") : "stellar", dueDate: null, flags: [], status: "new",
   });
   const idem = sha256(`${vault.id}|${p.msg.id}|1`);
   const action = db.createAction({

@@ -2,10 +2,12 @@
 // Everything chain-shaped is linked to a public explorer.
 import type { AuditDb } from "../audit/db.ts";
 import { explorerUrl } from "../audit/db.ts";
+import { chainById } from "../cctp/chains.ts";
+import type { TxChain } from "../agent/types.ts";
 import { fromUnits } from "../stellar/codec.ts";
 
 export interface TxView {
-  chain: "stellar-testnet" | "base-sepolia";
+  chain: TxChain;
   role: string;
   hash: string;
   status: "pending" | "success" | "failed";
@@ -57,9 +59,10 @@ type InvoiceRow = {
   run_id: string | null;
 };
 
-/** Stamp shown for an invoice: status plus "on Base" for cross-chain payments. */
+/** Stamp shown for an invoice: status plus the chain for cross-chain payments ("Paid on Arc"). */
 export function stampOf(status: string, chain: string | null): { kind: string; text: string } {
-  if (status === "paid") return chain === "base-sepolia" ? { kind: "base", text: "Paid on Base" } : { kind: "paid", text: "Paid" };
+  const c = chain ? chainById(chain) : null;
+  if (status === "paid") return c ? { kind: "base", text: `Paid on ${c.short}` } : { kind: "paid", text: "Paid" };
   if (status === "bridging") return { kind: "bridging", text: "Bridging" };
   if (status === "waiting_approval") return { kind: "waiting", text: "Waiting for you" };
   if (status === "refused") return { kind: "refused", text: "Refused" };
@@ -224,7 +227,7 @@ function summarise(kind: string, d: Record<string, unknown>): { actor: string; t
     case "rules_applied":
       return { actor: "you", text: "Applied the queued rules", tone: "paid" };
     case "cctp_forwarded":
-      return { actor: "circle", text: `Minted on Base Sepolia after ${s("seconds")} s`, tone: "base" };
+      return { actor: "circle", text: `Minted on ${chainById(s("chain"))?.name ?? "Base Sepolia"} after ${s("seconds")} s`, tone: "base" };
     case "redteam_set_rules":
     case "trick_leaked_key":
       return { actor: "attacker", text: "Leaked AI key tried to change the rules: refused by the vault", tone: "refused" };
@@ -246,7 +249,8 @@ export function auditRows(db: AuditDb, limit = 100) {
     const txs = r.action_id === null ? [] : (db.db.prepare("SELECT * FROM chain_txs WHERE action_id = ? ORDER BY id").all(r.action_id) as TxRow[]).map(txView);
     const extra: { chain: TxView["chain"]; hash: string; failed: boolean }[] = [];
     if (typeof data.tx === "string" && /^[0-9a-f]{64}$/.test(data.tx)) extra.push({ chain: "stellar-testnet", hash: data.tx, failed: data.status === "FAILED" });
-    if (typeof data.mint === "string") extra.push({ chain: "base-sepolia", hash: data.mint, failed: false });
+    // Mints recorded before W2 have no chain field; they were all on Base Sepolia.
+    if (typeof data.mint === "string") extra.push({ chain: (typeof data.chain === "string" && chainById(data.chain) ? data.chain : "base-sepolia") as TxView["chain"], hash: data.mint, failed: false });
     for (const e of extra) {
       if (!txs.some((t) => t.hash === e.hash)) {
         txs.push({ chain: e.chain, role: r.kind, hash: e.hash, status: e.failed ? "failed" : "success", url: explorerUrl(e.chain, e.hash), verified: false, errorCode: null });

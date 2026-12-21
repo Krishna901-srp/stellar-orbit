@@ -19,6 +19,7 @@ import { destKey, fromUnits } from "../stellar/codec.ts";
 import { explain, friendlyError } from "../stellar/errors.ts";
 import { SimulationRefused, StellarClient } from "../stellar/tx.ts";
 import { Vault } from "../stellar/vault.ts";
+import { type CctpChain, chainByDomain, domainName, evmAddressUrl } from "../cctp/chains.ts";
 import { assess, presets, record } from "./trick.ts";
 import { auditRows, counts, decidedApprovals, invoiceDetail, listInvoices, pendingApprovals } from "./views.ts";
 
@@ -55,10 +56,14 @@ export interface Server {
   close(): Promise<void>;
 }
 
-const chainName = (d: Dest) => (d.kind === "stellar" ? "Stellar" : "Base Sepolia");
+const chainName = (d: Dest) => (d.kind === "stellar" ? "Stellar" : domainName(d.domain));
 const address = (d: Dest) => (d.kind === "stellar" ? d.address : (bytes32HexToEvm(d.recipientHex) ?? d.recipientHex));
 const addressUrl = (d: Dest) =>
-  d.kind === "stellar" ? `https://stellar.expert/explorer/testnet/account/${d.address}` : `https://sepolia.basescan.org/address/${address(d)}`;
+  d.kind === "stellar"
+    ? `https://stellar.expert/explorer/testnet/account/${d.address}`
+    : chainByDomain(d.domain)
+      ? evmAddressUrl(chainByDomain(d.domain) as CctpChain, address(d))
+      : "";
 const rulesWire = (r: Rules) => ({
   dailyLimit: fromUnits(r.dailyLimit),
   perTxCap: fromUnits(r.perTxCap),
