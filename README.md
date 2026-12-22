@@ -1,6 +1,6 @@
 # Warden
 
-An AI accounts-payable clerk that cannot be tricked into paying a scammer, because the money sits in a Stellar smart contract that checks every payment against your rules.
+**The AI can be fooled. The vault can't.** Warden pays your suppliers' invoices and cannot be tricked into paying a scammer, because the money sits in a Stellar smart contract that checks every payment against your rules.
 
 Business email compromise is one of the costliest frauds businesses report: a fake "our bank details changed" email, a resent invoice, an urgent message from the "CFO". An AI clerk that reads the inbox and pays invoices is fast, but anything that can fool the AI can now move money. Warden splits the job in two:
 
@@ -83,6 +83,8 @@ Stricter rules take effect at once. Looser rules wait out the cooling-off, so a 
 `npm run dashboard` opens a local page (127.0.0.1 only, with a private link) drawn as a pixel-art receipt printer, with Wardy the mole, Warden's clerk, sitting on top. Every invoice the AI handles prints out as a receipt with a rubber stamp: **PAID** (with the chain it landed on), **WAITING FOR YOU** or **REFUSED**, plus the rule that decided it and a link to each transaction on its own chain's explorer. The printer's screen shows the vault as the chain sees it: balance, today's spending against the daily limit, the per-invoice cap and the reserve.
 
 ![The printer page: vault status on the printer's screen, receipts stamped PAID or REFUSED](docs/screens/d-printer.png)
+
+A sidebar down the left reaches every page, grouped as Daily work (Printer, Approvals, Suppliers), Records (Book, Files, Rules) and Test it (Try to trick it), with the current page marked in green and a badge on Approvals when something is waiting. The menu button at the top left folds it to a strip of icons, and remembers that choice; on a phone the sidebar opens as a drawer instead.
 
 The other pages: **Approvals** (stamp SIGN or VOID), **Suppliers** (index cards, with a live cooling-off countdown for new or changed bank details), **Book** (the hash-chained audit log; "Check the book" ticks every entry), **Rules** (read from the contract), **Files** (a printable payment report, a payments spreadsheet, the supplier list, the audit log, and a proof file for any receipt, all built from Warden's own records) and **Try to trick it**: write your own scam email, the AI believes it, the vault refuses, and one click records the refusal on testnet as a public FAILED transaction. Screenshots of every page, desktop and phone: [`docs/screens/`](docs/screens/). Design notes: [`docs/DESIGN.md`](docs/DESIGN.md).
 

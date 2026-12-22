@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Warden · AI accounts-payable clerk (testnet)</title>
+  <title>Warden · The AI can be fooled. The vault can't. (testnet)</title>
   <meta name="color-scheme" content="light">
   <link rel="icon" href="brand/logo.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/PixelifySans-Medium.ttf" as="font" type="font/ttf" crossorigin>
@@ -14,24 +14,30 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="topbar">
+  <button class="menu-btn" id="menu-btn" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Menu" title="Menu"><span class="bars" aria-hidden="true"></span></button>
   <a class="brand" href="#/" aria-label="Warden, home">
     <span id="brand-wardy"></span>
-    <span class="brand-text"><span class="brand-name">WARDEN</span><span class="brand-sub">AI accounts-payable clerk</span></span>
+    <span class="brand-text"><span class="brand-name">WARDEN</span><span class="brand-sub">The AI can be fooled. The vault can't.</span></span>
   </a>
   <span class="spacer"></span>
   <span class="chip testnet" title="Stellar testnet: test money only">TESTNET</span>
   <span class="chip live" id="live"><span class="led" id="live-led"></span><span id="live-text">connecting</span></span>
 </header>
 <div class="shell">
-  <nav class="keys" aria-label="Sections">
-    <a href="#/" data-route="overview" data-icon="printer"><span class="k-label">Printer</span></a>
-    <a href="#/approvals" data-route="approvals" data-icon="stamp"><span class="k-label">Approvals</span><span class="badge" id="badge-approvals" hidden></span></a>
-    <a href="#/suppliers" data-route="suppliers" data-icon="cards"><span class="k-label">Suppliers</span></a>
-    <a href="#/audit" data-route="audit" data-icon="book"><span class="k-label">Book</span></a>
-    <a href="#/trick" data-route="trick" data-icon="trick" class="k-trick"><span class="k-label">Trick it</span></a>
-    <a href="#/rules" data-route="rules" data-icon="rules"><span class="k-label">Rules</span></a>
-    <a href="#/files" data-route="files" data-icon="files"><span class="k-label">Files</span></a>
+  <nav class="keys sidebar" id="sidebar" aria-label="Sections">
+    <p class="nav-group">Daily work</p>
+    <a href="#/" data-route="overview" data-icon="printer" title="Printer"><span class="k-label">Printer</span><span class="k-hint">Receipts and the vault</span></a>
+    <a href="#/approvals" data-route="approvals" data-icon="stamp" title="Approvals"><span class="k-label">Approvals</span><span class="k-hint">Waiting for your OK</span><span class="badge" id="badge-approvals" hidden></span></a>
+    <a href="#/suppliers" data-route="suppliers" data-icon="cards" title="Suppliers"><span class="k-label">Suppliers</span><span class="k-hint">Who the vault may pay</span></a>
+    <p class="nav-group">Records</p>
+    <a href="#/audit" data-route="audit" data-icon="book" title="Book"><span class="k-label">Book</span><span class="k-hint">Tamper-proof history</span></a>
+    <a href="#/files" data-route="files" data-icon="files" title="Files"><span class="k-label">Files</span><span class="k-hint">Reports and exports</span></a>
+    <a href="#/rules" data-route="rules" data-icon="rules" title="Rules"><span class="k-label">Rules</span><span class="k-hint">What the vault allows</span></a>
+    <p class="nav-group">Test it</p>
+    <a href="#/trick" data-route="trick" data-icon="trick" class="k-trick" title="Trick it"><span class="k-label">Trick it</span><span class="k-hint">Try to fool the AI</span></a>
+    <p class="nav-foot">Stellar testnet · test money only</p>
   </nav>
+  <div class="scrim" id="scrim" hidden></div>
   <main id="main" tabindex="-1"></main>
 </div>
 <div class="toasts" id="toasts" aria-hidden="true"></div>

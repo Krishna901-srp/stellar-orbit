@@ -6,8 +6,8 @@ const NS = "http://www.w3.org/2000/svg";
 
 export const PAL = {
   O: "#14171C", // ink outline
-  B: "#8A6A48", // (unused)
-  D: "#6B5137",
+  B: "#8A6A48", // loose earth (the rim of his hole)
+  D: "#6B5137", // earth
   L: "#AEB5BE", // snout, belly, glasses frames
   V: "#238636", // green / PAID
   v: "#1A7F37", // green shade
@@ -104,7 +104,17 @@ export const WARDY_EYES = {
   happy: [".OMMMMMMMMMMMMO.", "OMLPEPLLLLPEPLMO"],
   stern: [".OMPPMMMMMMPPMO.", "OMLEPELLLLEPELMO"],
   thinking: [".OMMMMMMMMMMMMO.", "OMLEEPLLLLEEPLMO"],
+  left: [".OMMMMMMMMMMMMO.", "OMLPEELLLLPEELMO"],
+  right: [".OMMMMMMMMMMMMO.", "OMLEEPLLLLEEPLMO"],
 };
+/** The hole Wardy digs (14x5): dark inside, a rim of dug-up earth. */
+export const HOLE = [
+  "...BDDDDDDB...",
+  ".BDOOOOOOOODB.",
+  "BDOOOOOOOOOODB",
+  ".BDOOOOOOOODB.",
+  "...BDDDDDDB...",
+];
 
 // ---------------------------------------------------------------- small icons
 export const ICONS = {

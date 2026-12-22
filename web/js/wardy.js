@@ -22,7 +22,7 @@ export function wardy({ mood = "calm", size = "", label = "Wardy, the Warden cle
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", label);
   svg.setAttribute("data-mood", MOODS.includes(mood) ? mood : "calm");
-  for (const m of [...MOODS, "blink"]) {
+  for (const m of [...MOODS, "blink", "left", "right"]) { // the last three: blinking and glancing (roam.js)
     const g = document.createElementNS(NS, "g");
     g.setAttribute("class", `f f-${m}`);
     drawRows(g, face(m));

@@ -19,4 +19,5 @@ export function freeAt(g: Grid, x: number, y: number): boolean;
 export function nearestSpot(g: Grid, x: number, y: number, minRoom?: number): Spot | null;
 export function findPath(g: Grid, from: Spot, to: Spot): Spot[] | null;
 export function randomSpot(g: Grid, from: Spot, max?: number, random?: () => number): Spot | null;
+export function anySpot(g: Grid, random?: () => number, within?: { x0: number; y0: number; x1: number; y1: number } | null): Spot | null;
 export function sweepClear(rects: Rect[], a: Point, b: Point, size?: number): boolean;

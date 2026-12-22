@@ -110,6 +110,25 @@ export function randomSpot(g, from, max = 45, random = Math.random) {
   return all.length ? spotAt(g, all[Math.min(all.length - 1, Math.floor(random() * all.length))]) : null;
 }
 
+/** Any free spot, reachable or not (he tunnels there underground). Spots whose whole body
+ *  lies inside `within` ({ x0, y0, x1, y1 } in pixels, e.g. the visible part of the page)
+ *  come first; with none there, any free spot. Null when the page has no room for him. */
+export function anySpot(g, random = Math.random, within = null) {
+  const all = [];
+  const inside = [];
+  const size = g.body * g.cell;
+  for (let i = 0; i < g.spots.length; i++) {
+    if (!g.spots[i]) continue;
+    all.push(i);
+    const s = spotAt(g, i);
+    const x = s.c * g.cell;
+    const y = s.r * g.cell;
+    if (within && x >= within.x0 && y >= within.y0 && x + size <= within.x1 && y + size <= within.y1) inside.push(i);
+  }
+  const pool = inside.length ? inside : all;
+  return pool.length ? spotAt(g, pool[Math.min(pool.length - 1, Math.floor(random() * pool.length))]) : null;
+}
+
 /** Would a size×size body moving in a straight line from a to b touch any rectangle? */
 export function sweepClear(rects, a, b, size = CELL * BODY) {
   const x0 = Math.min(a.x, b.x);

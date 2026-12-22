@@ -12,6 +12,54 @@ const live = document.getElementById("live");
 const liveText = document.getElementById("live-text");
 for (const a of document.querySelectorAll(".keys a[data-icon]")) a.prepend(sprite(ICONS[a.dataset.icon], { scale: 3 }));
 const badge = document.getElementById("badge-approvals");
+
+// ---- sidebar: on a wide screen the menu button folds it to icons (remembered);
+// on a phone it slides in over the page and closes after you pick a section.
+const menuBtn = document.getElementById("menu-btn");
+const scrim = document.getElementById("scrim");
+const narrow = window.matchMedia("(max-width: 760px)");
+const NAV_KEY = "warden-nav";
+const stored = (() => {
+  try {
+    return localStorage.getItem(NAV_KEY);
+  } catch {
+    return null;
+  }
+})();
+document.body.classList.toggle("nav-collapsed", stored === "collapsed");
+function syncMenu() {
+  const open = narrow.matches ? document.body.classList.contains("nav-open") : !document.body.classList.contains("nav-collapsed");
+  menuBtn.setAttribute("aria-expanded", String(open));
+  scrim.hidden = !(narrow.matches && open);
+}
+function setDrawer(open) {
+  document.body.classList.toggle("nav-open", open);
+  syncMenu();
+  if (open) document.querySelector(".sidebar a[aria-current]")?.focus();
+}
+menuBtn.addEventListener("click", () => {
+  if (narrow.matches) return setDrawer(!document.body.classList.contains("nav-open"));
+  const collapsed = document.body.classList.toggle("nav-collapsed");
+  try {
+    localStorage.setItem(NAV_KEY, collapsed ? "collapsed" : "open");
+  } catch {
+    /* private mode: just don't remember */
+  }
+  syncMenu();
+});
+scrim.addEventListener("click", () => setDrawer(false));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.body.classList.contains("nav-open")) {
+    setDrawer(false);
+    menuBtn.focus();
+  }
+});
+for (const a of document.querySelectorAll(".sidebar a")) a.addEventListener("click", () => narrow.matches && setDrawer(false));
+narrow.addEventListener("change", () => {
+  document.body.classList.remove("nav-open");
+  syncMenu();
+});
+syncMenu();
 const brand = wardy({ size: "small", label: "Warden" });
 document.getElementById("brand-wardy").replaceWith(brand);
 

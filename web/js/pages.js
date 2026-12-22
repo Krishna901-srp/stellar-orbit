@@ -166,7 +166,7 @@ export async function overview(main, ctx, all = false) {
 
   main.append(
     pageHead(
-      all ? "All receipts" : "The AI can be fooled. The vault can't.",
+      all ? "All receipts" : "Pays your suppliers. Refuses the fraudsters.",
       all
         ? "Every invoice Warden has read, newest first. Open one to see what the AI thought and what the vault said."
         : "Warden reads invoice emails and pays your suppliers in USDC, on Stellar or across chains. Every payment goes through a contract that holds your rules, so a tricked AI still can't pay a fraudster.",

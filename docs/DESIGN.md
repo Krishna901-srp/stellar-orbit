@@ -53,9 +53,11 @@ There is one Wardy per page (plus his face in the top bar). He starts on top of 
 
 - **Blank space only.** The page is a grid of 16px cells. A cell is blocked if a line of text, a painted box (card, receipt, button, input, printer) or the menu's column is within 12px of it. He is 4×4 cells, and moves along a shortest path of free cells.
 - **Pixel walk.** 4px steps, about 11 a second, on a timer. Two walking frames (`WARDY_FEET` in `sprites.js`), always facing front.
-- **Out of the way.** The page is measured again when it changes or resizes; if something covers him, he jumps to the nearest free spot. No free spot: he isn't shown (usual on a phone). He never takes clicks and is hidden from screen readers. Toasts, the top bar and the phone menu are drawn above him.
+- **Out of the way.** The page is measured again when it changes or resizes; if something covers him, he jumps to the nearest free spot. No free spot: he isn't shown (usual on a phone). He is hidden from screen readers, and only his own pixels take clicks. Toasts, the top bar and the phone menu are drawn above him.
 - **He stops** to react to a real vault event, while the tab is hidden, and always under `prefers-reduced-motion`.
-- Code: `web/js/roam-grid.js` (grid and paths, pure functions, tests in `app/test/roam.test.ts`) and `web/js/roam.js` (measuring and moving).
+- **Click him** and he stops and, at random, looks left, looks right, blinks two or three times, or digs a hole, goes down it and comes up out of another blank spot a few seconds later.
+- Code: `web/js/roam-grid.js` (grid and paths, pure functions, tests in `app/test/roam.test.ts`) and `web/js/roam.js` (measuring, moving and the click reactions).
+- **Everything about his walk, clicks and the hole, in depth: [WARDY.md](WARDY.md).**
 
 ## Logo
 
@@ -63,7 +65,7 @@ There is one Wardy per page (plus his face in the top bar). He starts on top of 
 
 ## Layout
 
-- Desktop: a centred column of up to 1040px. Left nav is a vertical strip of pixel "keys" (keyboard keys with a hard shadow; the pressed key = the current page). Mobile (375px): the keys become a bottom bar of 5 icons with labels.
+- Desktop: a sidebar down the left edge (see "Sidebar, tagline and background" below) and the page beside it, up to 1220px wide. Mobile (375px): the sidebar becomes a drawer opened from the menu button.
 - Every page has one clear heading in Pixelify Sans and one line of plain-English explanation under it.
 
 ## Pages (map onto the existing routes in `web/js/pages.js`; keep every API call as it is)
@@ -96,7 +98,7 @@ Every receipt, card and detail view shows the supplier's chain, and links each t
 ## Where things are
 
 - `web/js/sprites.js`: every sprite as rows of palette letters, drawn to SVG rects (`sprite(rows)`).
-- `web/js/wardy.js`: Wardy (16×16), moods `calm` (blinks), `happy`, `stern`, `thinking`.
+- `web/js/wardy.js`: Wardy (16×16), moods `calm` (blinks), `happy`, `stern`, `thinking`, plus the click faces `blink`, `left`, `right` ([WARDY.md](WARDY.md)).
 - `web/js/pages.js`: one function per page; `receipt()` draws the receipt used everywhere.
 - `web/style.css`: tokens at the top. Pixel borders are box-shadows (`--b2`, `--b1`) so corners come out notched; `--sh2`/`--sh1` are the hard shadows.
 - API additions for chain labels (W2.6): `chainName` on invoices, approvals and every transaction; `note` (the rule or reason) and `txs` on each invoice in `/api/invoices`. See `chainLabel()` in `app/src/web/views.ts` and `app/test/views.test.ts`.
@@ -132,3 +134,11 @@ Real files only, built from `data/warden.db` and the vault (`app/src/web/exports
 The two HTML files use **JetBrains Mono** (OFL, Regular and Bold, v2.304, in `web/fonts/`), not the pixel fonts: they are documents for accountants. Each is one self-contained file with the fonts and logo embedded, and nothing loaded from the internet. Ligatures are off, so hashes and emails show exactly the characters they contain. In print, table headers repeat and rows don't split across pages. CSV, JSONL and JSON stay plain data, with no font or logo.
 
 Downloads go through `download()` in `api.js` (the session token is a header, so a plain link can't be used). CSV cells that start with `= + - @` are prefixed with `'`, because supplier names come from untrusted emails.
+
+## Sidebar, tagline and background (22 Dec, evening)
+
+- **Tagline** under WARDEN in the top bar: "The AI can be fooled. The vault can't." The printer page headline is now "Pays your suppliers. Refuses the fraudsters." so the two don't repeat.
+- **Sidebar** (`nav.keys.sidebar` in `web/index.html`): every section, grouped as Daily work (Printer, Approvals, Suppliers), Records (Book, Files, Rules) and Test it (Trick it), each with a one-line hint. It sticks to the left edge under the top bar; the current page has a green bar and green label.
+- **Menu button** (top left): on wide screens it folds the sidebar to a 76px icon strip and back, remembered in `localStorage` (`warden-nav`); on phones (≤760px) the sidebar is a drawer that slides in over the page, closes on Escape, on the dimmed backdrop, or when you pick a section. The old bottom tab bar is gone.
+- **Background**: a faint ledger grid, 32px lines with a stronger line every 160px. No other decoration.
+- `roam.js` blocks the sidebar's whole column on wide screens, and the drawer only while it's open.

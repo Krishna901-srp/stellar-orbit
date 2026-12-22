@@ -1,7 +1,7 @@
 // Wardy's walking rules (web/js/roam-grid.js): blank space only.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Grid, type Spot, buildGrid, findPath, freeAt, nearestSpot, randomSpot, sweepClear } from "../../web/js/roam-grid.js";
+import { type Grid, type Spot, anySpot, buildGrid, findPath, freeAt, nearestSpot, randomSpot, sweepClear } from "../../web/js/roam-grid.js";
 
 const cellBlocked = (g: Grid, c: number, r: number) => g.blocked[r * g.cols + c] === 1;
 /** All 4x4 cells under Wardy at this spot are free. */
@@ -87,4 +87,18 @@ test("freeAt checks both cells while he is between them; sweepClear checks a str
   const box = [{ x: 100, y: 100, w: 50, h: 50 }];
   assert.ok(!sweepClear(box, { x: 0, y: 90 }, { x: 200, y: 90 }));
   assert.ok(sweepClear(box, { x: 0, y: 36 }, { x: 200, y: 36 }), "touching edges is not overlapping");
+});
+
+test("after digging he comes up on blank space, in view when there is any, even where he could not walk", () => {
+  // a wall splits the page; the right side cannot be walked to from the left
+  const g = buildGrid(640, 640, [{ x: 300, y: 0, w: 40, h: 640 }]);
+  const view = { x0: 400, y0: 0, x1: 640, y1: 320 };
+  for (let i = 0; i < 200; i++) {
+    const s = anySpot(g, Math.random, view);
+    assert.ok(s && bodyFree(g, s), "free");
+    assert.ok(s.c * 16 >= 400 && s.r * 16 + 64 <= 320, "inside the view");
+  }
+  const anywhere = anySpot(g, () => 0.999, { x0: 300, y0: 0, x1: 340, y1: 640 }); // no room in this view
+  assert.ok(anywhere && bodyFree(g, anywhere), "falls back to any free spot");
+  assert.equal(anySpot(buildGrid(640, 640, [{ x: 0, y: 0, w: 640, h: 640 }])), null, "no room at all");
 });
