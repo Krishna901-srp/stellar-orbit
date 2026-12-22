@@ -3,10 +3,14 @@
 import { ApiError, get, takeTokenFromUrl } from "./api.js";
 import { clear, h } from "./h.js";
 import * as pages from "./pages.js";
+import { ICONS, sprite } from "./sprites.js";
+import { createRoamer } from "./roam.js";
 import { react as reactSvg, wardy } from "./wardy.js";
 
 const main = document.getElementById("main");
 const live = document.getElementById("live");
+const liveText = document.getElementById("live-text");
+for (const a of document.querySelectorAll(".keys a[data-icon]")) a.prepend(sprite(ICONS[a.dataset.icon], { scale: 3 }));
 const badge = document.getElementById("badge-approvals");
 const brand = wardy({ size: "small", label: "Warden" });
 document.getElementById("brand-wardy").replaceWith(brand);
@@ -29,11 +33,12 @@ function announce(text) {
   setTimeout(() => (a.textContent = text), 50);
 }
 
-/** Make Wardy react: the header one, the hero one if visible, or a given one. */
-function react(mood, svg) {
+const roamer = createRoamer(main);
+
+/** Make Wardy react: the one in the header and the one walking about. */
+function react(mood) {
   reactSvg(brand, mood);
-  const hero = svg ?? document.getElementById("hero-wardy");
-  if (hero) reactSvg(hero, mood);
+  roamer.react(mood);
 }
 
 function parseRoute() {
@@ -46,8 +51,8 @@ async function render() {
   if (rendering) return;
   rendering = true;
   const { page, arg } = parseRoute();
-  for (const a of document.querySelectorAll(".nav a")) {
-    if (a.dataset.route === page) a.setAttribute("aria-current", "page");
+  for (const a of document.querySelectorAll(".keys a")) {
+    if (a.dataset.route === (page === "inbox" ? "overview" : page)) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   }
   if (cleanup) cleanup();
@@ -58,16 +63,17 @@ async function render() {
     ctx.state = state;
     const fn = page === "inbox" && arg ? (m, c) => pages.invoice(m, c, decodeURIComponent(arg)) : pages[page];
     if (!fn) {
-      clear(main).append(h("h2", {}, "Not found"), h("p", {}, h("a", { href: "#/" }, "Back to the overview")));
+      clear(main).append(h("h1", {}, "Not found"), h("p", {}, h("a", { href: "#/" }, "Back to the printer")));
     } else {
       cleanup = (await fn(main, ctx)) ?? null;
     }
   } catch (e) {
     clear(main).append(
-      h("div", { class: "callout rule", role: "alert" }, h("strong", {}, "Couldn't load this page"), e instanceof ApiError ? e.message : String(e?.message ?? e)),
+      h("div", { class: "callout bad", role: "alert" }, h("strong", {}, "Couldn't load this page"), e instanceof ApiError ? e.message : String(e?.message ?? e)),
     );
   } finally {
     rendering = false;
+    roamer.arrive(location.hash || "#/");
   }
 }
 
@@ -76,8 +82,8 @@ async function poll() {
   try {
     const s = await get("/api/state");
     state = s;
-    live.className = "chip live";
-    live.textContent = "live";
+    live.className = "chip live on";
+    liveText.textContent = "live";
     badge.hidden = !s.waiting;
     badge.textContent = String(s.waiting);
     const seq = s.counts.auditSeq;
@@ -86,14 +92,15 @@ async function poll() {
       const fresh = items.filter((r) => r.seq > lastSeq && r.kind !== "demo_run_started").reverse();
       for (const r of fresh.slice(-3)) toast(r.text);
       if (fresh.some((r) => r.tone === "refused")) react("stern");
+      else if (fresh.some((r) => r.tone === "waiting")) react("thinking");
       else if (fresh.some((r) => r.tone === "paid" || r.tone === "base")) react("happy");
       const { page } = parseRoute();
       if (page !== "trick") render();
     }
     lastSeq = seq;
   } catch (e) {
-    live.className = "chip offline";
-    live.textContent = e instanceof ApiError && e.status === 401 ? "locked" : "reconnecting";
+    live.className = "chip live off";
+    liveText.textContent = e instanceof ApiError && e.status === 401 ? "locked" : "reconnecting";
     if (e instanceof ApiError && e.status === 401) throw e;
   }
 }
@@ -102,15 +109,16 @@ function locked() {
   clear(main).append(
     h(
       "section",
-      { class: "hero" },
-      h(
-        "div",
-        {},
-        h("h1", {}, "Open the link from your terminal"),
-        h("p", { class: "lead" }, "For safety, the dashboard needs the private link that was printed when it started. It looks like ", h("code", {}, "http://127.0.0.1:4402/#t=…"), "."),
-        h("p", {}, "Start it with ", h("code", {}, "npm start"), " or ", h("code", {}, "npm run dashboard"), "."),
+      { class: "locked" },
+      h("h1", {}, "Open the link from your terminal"),
+      h("div", { class: "box section" },
+        h("div", { class: "row" }, wardy({ mood: "thinking", size: "big" }),
+          h("div", { class: "stack" },
+            h("p", {}, "For safety, the dashboard needs the private link printed when it started. It looks like ", h("code", {}, "http://127.0.0.1:4402/#t=…"), "."),
+            h("p", {}, "Start it with ", h("code", {}, "npm start"), " or ", h("code", {}, "npm run dashboard"), "."),
+          ),
+        ),
       ),
-      wardy({ mood: "calm" }),
     ),
   );
 }

@@ -20,6 +20,7 @@ import { explain, friendlyError } from "../stellar/errors.ts";
 import { SimulationRefused, StellarClient } from "../stellar/tx.ts";
 import { Vault } from "../stellar/vault.ts";
 import { type CctpChain, chainByDomain, domainName, evmAddressUrl } from "../cctp/chains.ts";
+import { FileOut, auditJsonl, exportCounts, paymentsCsv, proofHtml, proofJson, reportHtml, suppliersCsv } from "./exports.ts";
 import { assess, presets, record } from "./trick.ts";
 import { auditRows, counts, decidedApprovals, invoiceDetail, listInvoices, pendingApprovals } from "./views.ts";
 
@@ -30,6 +31,8 @@ const MIME: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
   ".json": "application/json; charset=utf-8",
+  ".woff2": "font/woff2",
+  ".ttf": "font/ttf",
 };
 const SECURITY_HEADERS = {
   "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; connect-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
@@ -176,7 +179,12 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
   }
 
   // ---- routes
-  type Handler = (m: RegExpMatchArray, body: Record<string, unknown>) => Promise<unknown>;
+  type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, url: URL) => Promise<unknown>;
+  /** ?days=7|30|90|365, anything else means everything. */
+  const daysOf = (url: URL) => {
+    const d = Number(url.searchParams.get("days"));
+    return [7, 30, 90, 365].includes(d) ? d : null;
+  };
   const routes: Array<[string, RegExp, Handler]> = [
     [
       "GET",
@@ -241,6 +249,49 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
       },
     ],
     ["GET", /^\/api\/audit$/, async () => ({ items: auditRows(db) })],
+    // ---- downloads (real files from the audit DB and the vault)
+    ["GET", /^\/api\/files$/, async () => ({ ...exportCounts(db), chain: db.verifyChain() })],
+    ["GET", /^\/api\/files\/payments\.csv$/, async (_m, _b, url) => paymentsCsv(db, daysOf(url))],
+    ["GET", /^\/api\/files\/audit\.jsonl$/, async () => auditJsonl(db)],
+    [
+      "GET",
+      /^\/api\/files\/suppliers\.csv$/,
+      async () => {
+        const [active, cooling] = await Promise.all([vault.allowlist(), vault.pendingAllow()]);
+        const row = (p: PayeeEntry) => ({ ...payeeView(p, active), url: addressUrl(p.dest) });
+        return suppliersCsv(active.map(row), cooling.map(row));
+      },
+    ],
+    [
+      "GET",
+      /^\/api\/files\/report\.html$/,
+      async (_m, _b, url) => {
+        const [rules, timelock, paused] = await Promise.all([vault.rules(), vault.timelockSecs(), vault.isPaused()]);
+        return reportHtml(
+          db,
+          { vaultId: vault.id, vaultUrl: `https://stellar.expert/explorer/testnet/contract/${vault.id}`, rules: renderRules(rules, timelock, { paused }).map((l) => l.text), chain: db.verifyChain() },
+          daysOf(url),
+        );
+      },
+    ],
+    [
+      "GET",
+      /^\/api\/files\/proof\/([^/]+)\.html$/,
+      async (m) => {
+        const f = proofHtml(db, decodeURIComponent(m[1] as string));
+        if (!f) throw new HttpError(404, "No such invoice");
+        return f;
+      },
+    ],
+    [
+      "GET",
+      /^\/api\/files\/proof\/([^/]+)$/,
+      async (m) => {
+        const f = proofJson(db, decodeURIComponent(m[1] as string));
+        if (!f) throw new HttpError(404, "No such invoice");
+        return f;
+      },
+    ],
     ["GET", /^\/api\/audit\/verify$/, async () => db.verifyChain()],
     [
       "GET",
@@ -282,6 +333,16 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
   function send(res: http.ServerResponse, status: number, body: unknown, type = "application/json; charset=utf-8") {
     res.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type });
     res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  }
+
+  function sendFile(res: http.ServerResponse, f: FileOut) {
+    res.writeHead(200, {
+      ...SECURITY_HEADERS,
+      "Content-Type": f.type,
+      "Content-Disposition": `attachment; filename="${f.name.replace(/[^A-Za-z0-9._-]/g, "_")}"`,
+      "Cache-Control": "no-store",
+    });
+    res.end(f.body);
   }
 
   function tokenOk(req: http.IncomingMessage): boolean {
@@ -333,7 +394,11 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
       } else if (req.method !== "GET") throw new HttpError(405, "Method not allowed");
       for (const [method, re, handler] of routes) {
         const m = url.pathname.match(re);
-        if (m && method === req.method) return send(res, 200, await handler(m, body));
+        if (m && method === req.method) {
+          const out = await handler(m, body, url);
+          if (out instanceof FileOut) return sendFile(res, out);
+          return send(res, 200, out);
+        }
       }
       throw new HttpError(404, "No such API route");
     } catch (e) {

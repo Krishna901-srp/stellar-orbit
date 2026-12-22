@@ -8,6 +8,8 @@ import { fromUnits } from "../stellar/codec.ts";
 
 export interface TxView {
   chain: TxChain;
+  /** Display name of the chain, e.g. "Stellar testnet", "Arc testnet". */
+  chainName: string;
   role: string;
   hash: string;
   status: "pending" | "success" | "failed";
@@ -27,8 +29,16 @@ type TxRow = {
   explorer_url: string;
 };
 
+/** Display name for a chain id: "Stellar testnet", "Base Sepolia", "Arc testnet"… Unknown ids are shown as they are. */
+export function chainLabel(id: string | null): string | null {
+  if (!id) return null;
+  if (id === "stellar" || id === "stellar-testnet") return "Stellar testnet";
+  return chainById(id)?.name ?? id;
+}
+
 const txView = (t: TxRow): TxView => ({
   chain: t.chain,
+  chainName: chainLabel(t.chain) as string,
   role: t.role,
   hash: t.tx_hash,
   status: t.status,
@@ -85,6 +95,7 @@ function invoiceSummary(r: InvoiceRow) {
     amount: units(r.amount_units),
     payTo: r.pay_to,
     chain: r.chain,
+    chainName: chainLabel(r.chain),
     dueDate: r.due_date,
     flags: JSON.parse(r.flags_json) as { code: string; detail: string }[],
     status: r.status,
@@ -99,7 +110,17 @@ const INVOICE_SQL = `SELECT i.*, m.sender, m.subject, m.source, m.run_id FROM in
 
 export function listInvoices(db: AuditDb, limit = 100) {
   const rows = db.db.prepare(`${INVOICE_SQL} ORDER BY i.updated_at DESC LIMIT ?`).all(limit) as InvoiceRow[];
-  return rows.map(invoiceSummary);
+  const lastAction = db.db.prepare("SELECT reason, rule_sentence FROM actions WHERE invoice_id = ? ORDER BY id DESC LIMIT 1");
+  const txsOf = db.db.prepare("SELECT t.* FROM chain_txs t JOIN actions a ON a.id = t.action_id WHERE a.invoice_id = ? ORDER BY t.id");
+  return rows.map((r) => {
+    const a = lastAction.get(r.id) as { reason: string | null; rule_sentence: string | null } | undefined;
+    return {
+      ...invoiceSummary(r),
+      /** One line on why: the rule that refused it, or the AI's reason. */
+      note: (r.status === "refused" ? a?.rule_sentence : null) ?? a?.reason ?? null,
+      txs: (txsOf.all(r.id) as TxRow[]).map(txView),
+    };
+  });
 }
 
 export function invoiceDetail(db: AuditDb, id: string) {
@@ -160,6 +181,7 @@ export function pendingApprovals(db: AuditDb) {
       invoiceKey: r.invoice_key,
       supplier: r.supplier_name,
       chain: r.chain,
+      chainName: chainLabel(r.chain as string | null),
       dueDate: r.due_date,
       amount: units(r.amount_units as string | null),
       reason: r.reason,
@@ -253,7 +275,7 @@ export function auditRows(db: AuditDb, limit = 100) {
     if (typeof data.mint === "string") extra.push({ chain: (typeof data.chain === "string" && chainById(data.chain) ? data.chain : "base-sepolia") as TxView["chain"], hash: data.mint, failed: false });
     for (const e of extra) {
       if (!txs.some((t) => t.hash === e.hash)) {
-        txs.push({ chain: e.chain, role: r.kind, hash: e.hash, status: e.failed ? "failed" : "success", url: explorerUrl(e.chain, e.hash), verified: false, errorCode: null });
+        txs.push({ chain: e.chain, chainName: chainLabel(e.chain) as string, role: r.kind, hash: e.hash, status: e.failed ? "failed" : "success", url: explorerUrl(e.chain, e.hash), verified: false, errorCode: null });
       }
     }
     return { seq: r.seq, at: r.at, kind: r.kind, invoiceId: r.invoice_id, hash: r.hash, ...summarise(r.kind, data), txs };

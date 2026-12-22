@@ -4,28 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Warden · AI accounts-payable clerk (testnet)</title>
-  <meta name="color-scheme" content="light dark">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="brand/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/PixelifySans-Medium.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="fonts/VT323-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="#/" aria-label="Warden, home">
+    <span id="brand-wardy"></span>
+    <span class="brand-text"><span class="brand-name">WARDEN</span><span class="brand-sub">AI accounts-payable clerk</span></span>
+  </a>
+  <span class="spacer"></span>
+  <span class="chip testnet" title="Stellar testnet: test money only">TESTNET</span>
+  <span class="chip live" id="live"><span class="led" id="live-led"></span><span id="live-text">connecting</span></span>
+</header>
 <div class="shell">
-  <header class="topbar">
-    <a class="brand" href="#/"><span id="brand-wardy"></span><span>Warden<small>AI accounts-payable clerk</small></span></a>
-    <span class="spacer"></span>
-    <nav class="nav" aria-label="Sections">
-      <a href="#/" data-route="overview">Overview</a>
-      <a href="#/inbox" data-route="inbox">Inbox</a>
-      <a href="#/approvals" data-route="approvals">Approvals <span class="badge" id="badge-approvals" hidden></span></a>
-      <a href="#/suppliers" data-route="suppliers">Suppliers</a>
-      <a href="#/rules" data-route="rules">Rules</a>
-      <a href="#/audit" data-route="audit">Audit</a>
-      <a href="#/trick" data-route="trick" class="trick">Try to trick it</a>
-    </nav>
-    <span class="chip testnet" title="Stellar testnet: test money only">TESTNET</span>
-    <span class="chip offline" id="live">connecting</span>
-  </header>
+  <nav class="keys" aria-label="Sections">
+    <a href="#/" data-route="overview" data-icon="printer"><span class="k-label">Printer</span></a>
+    <a href="#/approvals" data-route="approvals" data-icon="stamp"><span class="k-label">Approvals</span><span class="badge" id="badge-approvals" hidden></span></a>
+    <a href="#/suppliers" data-route="suppliers" data-icon="cards"><span class="k-label">Suppliers</span></a>
+    <a href="#/audit" data-route="audit" data-icon="book"><span class="k-label">Book</span></a>
+    <a href="#/trick" data-route="trick" data-icon="trick" class="k-trick"><span class="k-label">Trick it</span></a>
+    <a href="#/rules" data-route="rules" data-icon="rules"><span class="k-label">Rules</span></a>
+    <a href="#/files" data-route="files" data-icon="files"><span class="k-label">Files</span></a>
+  </nav>
   <main id="main" tabindex="-1"></main>
 </div>
 <div class="toasts" id="toasts" aria-hidden="true"></div>

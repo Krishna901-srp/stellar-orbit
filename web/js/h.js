@@ -25,17 +25,34 @@ export const clear = (el) => {
 
 export const short = (s, a = 6, b = 4) => (!s ? "" : s.length <= a + b + 1 ? s : `${s.slice(0, a)}…${s.slice(-b)}`);
 
+/** Rubber-stamp label. kind: paid | base | waiting | bridging | refused | rejected | error | held | new | cooling */
 export function stamp(kind, text, extra = "") {
-  return h("span", { class: `stamp ${kind} ${extra}`.trim() }, text);
+  return h("span", { class: `stamp s-${kind} ${extra}`.trim() }, text);
 }
 
+const CHAIN_SHORT = {
+  "stellar-testnet": "Stellar",
+  stellar: "Stellar",
+  "base-sepolia": "Base",
+  "eth-sepolia": "Ethereum",
+  "avalanche-fuji": "Avalanche",
+  "op-sepolia": "Optimism",
+  "polygon-amoy": "Polygon",
+  "unichain-sepolia": "Unichain",
+  "arc-testnet": "Arc",
+};
+/** Short chain name for an id ("base-sepolia" → "Base"); unknown ids are shown as they are. */
+export const chainShort = (id) => (id ? CHAIN_SHORT[id] ?? id : "?");
+
+/** Link to a transaction on its own chain's explorer, with ✓ or ✗ for its result. */
 export function txLink(tx, label) {
   const ok = tx.status === "success";
-  const where = tx.chain === "base-sepolia" ? "Basescan" : "stellar.expert";
+  const pending = tx.status === "pending";
+  const where = tx.chainName ?? chainShort(tx.chain);
   return h(
     "a",
-    { href: tx.url, target: "_blank", rel: "noopener noreferrer", class: "mono small", title: `${ok ? "Succeeded" : "Failed"} on ${where}` },
-    `${ok ? "✓" : "✗"} ${label ?? short(tx.hash, 6, 4)} ↗`,
+    { href: tx.url, target: "_blank", rel: "noopener noreferrer", class: `tx ${ok ? "ok" : pending ? "pending" : "bad"}`, title: `${ok ? "Succeeded" : pending ? "Pending" : "Failed"} on ${where}` },
+    `${ok ? "✓" : pending ? "…" : "✗"} ${label ?? `${chainShort(tx.chain)} ${short(tx.hash, 4, 4)}`} ↗`,
   );
 }
 

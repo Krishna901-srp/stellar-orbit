@@ -1,78 +1,134 @@
-# Warden design system
+# Warden dashboard: pixel-art design
 
-Lively and friendly, so a judge enjoys poking at it, but every fun touch also
-says something true about what the vault did. The reference is **ethereum.org**:
-its real palette and shapes (pulled from its live stylesheet, Dec 2026), made
-Warden's own with a shield mascot and rubber-stamp results. We copy no logos,
-illustrations or text from ethereum.org.
+Built 22 Dec 2026. Screenshots of every page (1280 px and 375 px) are in `docs/screens/`. Palette as data: `docs/design-tokens.json`.
 
-This replaces the "ledger paper" look in `docs/architecture/interface-architect.md` §6.2
-(changed on request: lively, fun, ethereum.org as reference). Everything else
-in that section still applies: no web fonts, strict CSP, text-only email.
+## The idea in one line
 
-- Stylesheet (single source of truth): [`web/style.css`](../web/style.css)
-- Tokens as JSON (generated from the CSS): [`docs/design-tokens.json`](design-tokens.json)
-- Living preview: `web/design-preview.html` (served by the dashboard at `/design-preview.html`)
+Warden is a small pixel-art **receipt printer** sitting on a desk. Every invoice the AI clerk handles comes out of it as a printed receipt with a rubber stamp: **PAID**, **WAITING FOR YOU** or **REFUSED**. A refused receipt carries the real FAILED transaction that proves the vault said no.
 
-## What we took from ethereum.org, and why
+Think of a 1990s point-of-sale terminal drawn as a 16-bit game sprite. It should look calm and well made, not neon, not "crypto". Absolutely no purple, no gradients, no glow, no rounded cards, no glassmorphism, and no generic icon sets.
 
-| ethereum.org | Warden | Why |
+## Pixel rules (these make or break the look)
+
+- One pixel unit = **4 CSS px** (`--px: 4px`). Every sprite, border, shadow and gap is a whole number of units.
+- Sprites are inline SVG drawn on an integer grid (`<rect x y width=1 height=1>` style, or `<path>` with only horizontal and vertical moves), `shape-rendering="crispEdges"`, scaled by whole numbers only. Any bitmap uses `image-rendering: pixelated`.
+- No `border-radius` anywhere (one exception: the logo, see below). Corners are "notched": cut 1 unit off each corner with `clip-path` or by drawing the border as steps.
+- Borders are 2 units thick in ink. Drop shadows are hard: offset 2 units down and right, no blur.
+- Animation moves in whole units using `steps()`, never smooth easing. Under `prefers-reduced-motion: reduce`, all motion stops and receipts appear already printed.
+- All text is real HTML text (never baked into images), so it stays readable, selectable and translatable.
+
+## Palette: dark desk, paper documents, one accent (updated 22 Dec)
+
+Two earlier palettes were dropped: the beige desk read as an office, and the bright "burrow" version read as a toy. This one is meant to be taken seriously by finance people: a near-black desk, documents on off-white paper, status colours that mean something, and a single green accent shared with the printer's screen.
+
+| Token | Hex | Use |
 |---|---|---|
-| Violet primary `hsl(263 75% 51%)` | Brand, links, main buttons | Friendly, recognisably "web3", 7.1:1 on white |
-| Blue / pink / teal accents | Blue = cross-chain, pink = attack, teal = paid | Accents get a meaning instead of being decoration |
-| Softly tinted section gradients (5–40% colour mixes) | Faint violet/teal/pink blobs behind the page; tinted stat cards | Lively without busy backgrounds |
-| Big rounded cards (`radius-4xl` = 2rem) | Hero 2rem, cards 1.5rem, pills for buttons | Soft, approachable |
-| Hard offset shadow in `primary-low-contrast` | `--shadow-pop`: 4 px offset, doubles on hover; buttons press in on click | The playful "sticker" feel; also a clear hover state |
-| Inter + IBM Plex Mono | Same names in the font stack, but **no web fonts** | The dashboard runs offline on a Pi under a strict CSP; system fonts take over when Inter is not installed |
-| Light and dark themes | Both, from `prefers-color-scheme` | Judges use both |
+| `--desk` | `#0D1117` | page background; shadows `#010409`; panels `#161B22`, lines `#30363D` |
+| `--on-desk` | `#E6EDF3` | text on the desk; secondary `#9DA7B3` |
+| `--accent` | `#5FE3A1` | the one accent: current nav key, focus ring, LCD text, "record intact" |
+| `--paper` | `#F3F1EA` | receipts, cards, notices, file cards (text in ink) |
+| `--ink` | `#14171C` | text on paper; secondary `#57606A` |
+| `--body` | `#30363D` | printer casing (graphite) |
+| `--lcd` | `#0B1F17` | printer screen, green text `#5FE3A1` |
+| `--paid` | `#1A7F37` | PAID text; buttons `#238636` with white text |
+| `--wait` | `#D29922` | amber; text form `#9A6700` |
+| `--void` | `#CF222E` | REFUSED / VOID |
 
-## Warden's own pieces
+`main` sets `--soft` and `--lnk` for text on the desk; every paper surface resets them to ink, so contrast holds on both. No decorative pins, no per-section colours, no gradients.
 
-- **Wardy, the shield mascot** (`web/js/wardy.js`). Calm while working,
-  **happy** (turns teal) when a supplier is paid, **stern** (turns pink, frowns,
-  shakes once) when the vault refuses a scam. It reacts to real outcomes only.
-- **Rubber stamps** for results: PAID, PAID ON BASE, WAITING FOR YOU, COOLING
-  OFF, REFUSED, HELD. Each is icon + word + colour, tilted like an inked stamp.
-  A refusal "thunks" in with a bounce.
-- **"Blocked by your rule"** callouts quote the user's own rule first, then the
-  contract error code in small print.
-- **Untrusted email** is always shown in a dashed, monospaced box labelled
-  "untrusted, shown as plain text".
+## Type (bundle the files and commit them, with no CDN at runtime)
 
-## Colour meanings (never colour alone)
+- **Pixelify Sans** (OFL) for headings, stamps, buttons and big numbers.
+- **VT323** (OFL) for receipt bodies, tables and the LCD. Minimum size is 20px, because it reads small.
+- The files live in `web/fonts/` with their OFL licence texts and load with `@font-face`. No npm dependency, nothing fetched at runtime.
+- Hashes and addresses are VT323, shortened in the middle (`2ab76c0e8c…a38116`), with the full value in `title` and a copy button.
 
-| Role | Light | Dark | Used for |
-|---|---|---|---|
-| `--primary` | violet-600 | violet-400 | brand, links, buttons |
-| `--paid` | teal-700 (24% L) | teal-400 | PAID, success |
-| `--bridge` | blue-700 | blue-400 | cross-chain via Circle |
-| `--waiting` | amber-800 on amber-100 | amber-400 | needs you, cooling off |
-| `--refused` | red-700 | red-400 | refused by the vault |
-| `--attack` | pink-700 (35% L) | pink-400 | scam flags, the trick box |
+## Wardy, the mascot
 
-Teal-700 and pink-700 were darkened from ethereum.org's values (28% → 24%,
-39% → 35% lightness) so small stamp text passes 4.5:1. In dark mode, text on
-solid buttons switches to near-black (`--on-color`) because the light accents
-are too bright for white text.
+Wardy is a **16×16 pixel mole** with slate-grey fur, light metal reading glasses, a pink snout and digging hands (`WARDY` in `sprites.js`; moods swap row 5 for brows and row 7 for eyes). He blinks, and reacts only to what the vault really did: happy on PAID, stern on REFUSED, thinking while a payment waits.
 
-**Checked contrast (WCAG AA, 4.5:1):** every text pair passes in both themes;
-the lowest is attack on attack-soft at 5.3:1.
+### Wardy roams
 
-## Type, space, shape, motion
+There is one Wardy per page (plus his face in the top bar). He starts on top of the printer; on other pages, in the free spot nearest the top right. Every 3 to 8 seconds he walks to a random free spot, at most 45 cells away, so a walk stays short and near where he was.
 
-- Type scale: 12 / 14 / 16 / 20 / 28 / 40 / fluid 36–60 px. Headings 800 with
-  tight tracking; money in tabular numbers; hashes and addresses in mono.
-- Space: 4 px scale (`--s1`…`--s8`).
-- Radius: 8 / 16 / 24 / 32 px and pills.
-- Motion: stamp bounce 420 ms, slide-in 300–500 ms, mascot bob 4 s. All of it
-  stops under `prefers-reduced-motion`.
+- **Blank space only.** The page is a grid of 16px cells. A cell is blocked if a line of text, a painted box (card, receipt, button, input, printer) or the menu's column is within 12px of it. He is 4×4 cells, and moves along a shortest path of free cells.
+- **Pixel walk.** 4px steps, about 11 a second, on a timer. Two walking frames (`WARDY_FEET` in `sprites.js`), always facing front.
+- **Out of the way.** The page is measured again when it changes or resizes; if something covers him, he jumps to the nearest free spot. No free spot: he isn't shown (usual on a phone). He never takes clicks and is hidden from screen readers. Toasts, the top bar and the phone menu are drawn above him.
+- **He stops** to react to a real vault event, while the tab is hidden, and always under `prefers-reduced-motion`.
+- Code: `web/js/roam-grid.js` (grid and paths, pure functions, tests in `app/test/roam.test.ts`) and `web/js/roam.js` (measuring and moving).
 
-## Rules for building pages
+## Logo
 
-1. No `innerHTML` with data and no inline `style=""` or `<script>` (the CSP
-   forbids them). Build DOM nodes; set sizes through `element.style`.
-2. Every on-chain claim gets a link to stellar.expert or Basescan.
-3. Say "supplier", "invoice", "approve", "refused by the vault"; not
-   "allowlist" or "destination".
-4. Avoid generic AI-dashboard looks: no glassmorphism, no neon glows, no
-   gradient text, no particles. Gradients stay faint tints with a meaning.
+`web/brand/logo.svg`: Wardy's head from the sprite, no word, on a graphite `#30363D` square. Its corners are rounded (22% of the side), the only rounded corners in the project. One sprite pixel is one screen pixel at 16px, so the browser-tab icon stays sharp. It is used as the tab icon and, small, in the downloaded pages. After changing the sprite, run `node scripts/logo.mjs`.
+
+## Layout
+
+- Desktop: a centred column of up to 1040px. Left nav is a vertical strip of pixel "keys" (keyboard keys with a hard shadow; the pressed key = the current page). Mobile (375px): the keys become a bottom bar of 5 icons with labels.
+- Every page has one clear heading in Pixelify Sans and one line of plain-English explanation under it.
+
+## Pages (map onto the existing routes in `web/js/pages.js`; keep every API call as it is)
+
+1. **Printer** (`#/`, from `overview` + `inbox`)
+   - The big printer sprite, at roughly 96×56 units. Its LCD shows: vault balance, today's spend against the daily limit (for example `180 / 500`), the per-invoice cap and the reserve, all read from the API.
+   - Paper comes out of the slot as one continuous strip, with the newest receipt at the top. Each receipt shows: `WARDEN · AP CLERK`, date and time, supplier, invoice number, amount in USDC, destination chain, the stamp, a one-sentence reason, and transaction links (Stellar, plus the destination chain when it's cross-chain).
+   - When a new invoice arrives (polling), the printer prints it: paper feeds out in steps (about 0.8s), then the stamp lands with a 2-frame thump. Each receipt prints only once, and nothing replays on page load.
+   - A perforated tear line (dotted, with notches) separates the receipts. Clicking a receipt opens its detail view.
+   - Empty state: the printer is idle, the LCD says `READY`, and one line tells you to run `npm run demo` or use "Try to trick it".
+2. **Receipt detail** (`#/invoice/:id`, from `invoice`): one long receipt with everything — the extracted invoice fields, which rule decided it, the on-chain error number and sentence when refused, the attestation status for CCTP, and every tx link. Retry, Approve and Reject stay where they are today.
+3. **Approvals** (`#/approvals`): waiting receipts lie on the desk. There are two pixel rubber stamps: **SIGN** (green) and **VOID** (red). Pressing one stamps the receipt, then calls the existing endpoint (keep the existing confirm-twice pattern). The decided history appears below as a small stack.
+4. **Suppliers** (`#/suppliers`): an index-card box. Each supplier is a card showing their name, chain, address (shortened) and status. A new or changed payee shows a pixel hourglass, the cooling-off countdown, and **Activate** when it's allowed. **Cancel** plays a 3-frame tear-up animation, then calls the API. The chain is shown as a small text tag (`BASE`, `ARC`, `AVALANCHE`, …) with no chain logos.
+5. **Rules** (`#/rules`): a paper notice pinned to the wall with 2 pixel pins. It's read-only, read from the chain, and lists the daily limit, the per-invoice cap, the reserve, the approval threshold and the cooling-off period, plus one line saying rules change with `npm run rules`.
+6. **Book** (`#/audit`): a receipt book (a ledger). Each audit row is a stub with its hash. The **Check the book** button calls `/api/audit/verify`, then ticks each row in turn with a pixel check (or a red cross at the first broken link) and prints the head hash.
+7. **Try to trick it** (`#/trick`): a paper-feed slot labelled `FEED A FAKE INVOICE`. The presets and the dry run stay as they are today. The result prints a VOID receipt with the contract error number and the real FAILED transaction link when it's recorded. The page never pays.
+
+## Chain labels (W2.6, in the same pass)
+
+Every receipt, card and detail view shows the supplier's chain, and links each transaction to that chain's own explorer, using `app/src/cctp/chains.ts` (served through the existing API; add a read-only field if it's missing, with a test).
+
+## Accessibility and quality bar
+
+- Keyboard: every action is reachable, with a 2-unit ink focus ring (no blue browser glow).
+- `aria-live` announcements stay (the existing `#announce`).
+- Phone at 375px: nothing scrolls sideways; receipts fill the width.
+- No layout jump when polling refreshes.
+- Works in Chromium and Firefox, with nothing loaded from the internet at runtime.
+
+## Where things are
+
+- `web/js/sprites.js`: every sprite as rows of palette letters, drawn to SVG rects (`sprite(rows)`).
+- `web/js/wardy.js`: Wardy (16×16), moods `calm` (blinks), `happy`, `stern`, `thinking`.
+- `web/js/pages.js`: one function per page; `receipt()` draws the receipt used everywhere.
+- `web/style.css`: tokens at the top. Pixel borders are box-shadows (`--b2`, `--b1`) so corners come out notched; `--sh2`/`--sh1` are the hard shadows.
+- API additions for chain labels (W2.6): `chainName` on invoices, approvals and every transaction; `note` (the rule or reason) and `txs` on each invoice in `/api/invoices`. See `chainLabel()` in `app/src/web/views.ts` and `app/test/views.test.ts`.
+
+## ASCII layer (paper only)
+
+Pixel art is for objects (the printer, Wardy, icons, buttons). ASCII is for anything printed on paper: receipts, the printer slip and the Book.
+
+- `web/js/ascii.js` holds everything. The big words (WARDEN, PAID, VOID, WAIT, HELD) are 5×5 dot-matrix letters built from `#`, like a receipt printer's big type.
+- Every big word is `aria-hidden`. The real meaning always sits next to it as plain text, for example `[ REFUSED ]`, so screen readers and copy-paste get the words.
+- Rules: `=` lines open and close a receipt, `-` lines split sections. TOTAL uses a dotted leader. The barcode is drawn from the payment hash.
+- The LCD budget bar is text: `[####......]`.
+- The waiting spinner cycles `| / - \`, and stops when reduced motion is on.
+- Colours come from the stamp kind (`.s-paid`, `.s-refused` …), the same as the pixel stamps.
+
+## Movement
+
+Apart from Wardy's walk, only movement that tells you something: a new receipt feeds out of the printer and its stamp lands, Wardy reacts to a real outcome, a busy button shows a `| / - \` spinner, and the supplier cooling-off countdown ticks. All of it stops under `prefers-reduced-motion`.
+
+## Files page (`#/files`)
+
+Real files only, built from `data/warden.db` and the vault (`app/src/web/exports.ts`, tests in `app/test/exports.test.ts`):
+
+| File | Route | What's in it |
+|---|---|---|
+| Payment report (.html, print to PDF) | `/api/files/report.html?days=7|30|90|365` | totals, paid by supplier and chain, every refusal with its rule and proof link, rules in force, whether the log is intact and how to check it |
+| Payments spreadsheet (.csv) | `/api/files/payments.csv?days=…` | one row per invoice |
+| Supplier list (.csv) | `/api/files/suppliers.csv` | read live from the vault: active and cooling-off accounts |
+| Audit log (.jsonl) | `/api/files/audit.jsonl` | raw hash-chained rows plus the hash rule |
+| Proof for one receipt, printable (.html) | `/api/files/proof/:id.html` | "Download proof" on each receipt: the email as received, decisions, transaction links, log hashes |
+| The same proof as data (.json) | `/api/files/proof/:id` | the same content, for scripts and auditors |
+
+The two HTML files use **JetBrains Mono** (OFL, Regular and Bold, v2.304, in `web/fonts/`), not the pixel fonts: they are documents for accountants. Each is one self-contained file with the fonts and logo embedded, and nothing loaded from the internet. Ligatures are off, so hashes and emails show exactly the characters they contain. In print, table headers repeat and rows don't split across pages. CSV, JSONL and JSON stay plain data, with no font or logo.
+
+Downloads go through `download()` in `api.js` (the session token is a header, so a plain link can't be used). CSV cells that start with `= + - @` are prefixed with `'`, because supplier names come from untrusted emails.

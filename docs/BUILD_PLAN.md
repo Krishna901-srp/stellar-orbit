@@ -31,7 +31,7 @@ Toolchain · CCTP both directions · vault with AP rules, 29/29 tests · deploye
 | **26 Dec (Fri)** | README (demo-architect §4: diagram, rules table, error-code table, known limits, 7-day RPC note, AI-assistance note), AGENTS.md (run instructions only), `.env.example`, LICENSE | MUST | 4 | everything | a stranger can follow it |
 | | `npm run proof` / `npm run verify` (Horizon status + RPC code while in window) | MUST | 2 | demo | `verify` passes with no keys |
 | | Fresh-clone test #2 (another machine/OS if possible) + fixes | MUST | 2 | README | clean run end to end |
-| | Dashboard redesign in the ethereum.org-style mockup (`web/mockups/d.html`): illustrations, editorial copy, every page; keyboard, phone and dark-mode checks. Starts only when Krishna says go | MUST | 6 | dashboard | every page in the new style, checked in a browser |
+| | ✅ **Done 22 Dec.** Dashboard redesign: pixel-art receipt printer (`docs/DESIGN.md`), every page, desktop + phone screenshots in `docs/screens/` | MUST | 6 | dashboard | every page in the new style, checked in a browser |
 | | COULD (only if ahead): `POST /api/pause` button; contract `payee_change_queued` event (C3); optional LLM reader | COULD | — | | |
 | **27 Dec (Sat)** | Capture fresh proof on a new vault; record the 2-minute video (demo-architect §2); final README hashes; market-fit post (Krishna sends) and quote replies | MUST | 5 | all MUST | proof committed; video link ready |
 | **28 Dec (Sun)** | Krishna: create public repo, push (with Claude), DoraHacks BUIDL, Didit ID check, W-8BEN, video link. Claude: final fresh-clone check on the pushed repo | MUST | 2 | 27 Dec | submitted (deadline 30 Dec 01:30 IST) |
@@ -40,7 +40,7 @@ Total MUST ≈ 72 h + 2 h buffer (incl. the 6 h redesign); SHOULD 3 h.
 
 ## After the core: wild upgrades (from `~/docs/stellar-orbit/WILD.md`)
 
-**Status, 21 Dec:** W2.1–W2.5 done. 7 chains (Base, Ethereum, Avalanche, OP, Polygon, Unichain, Arc testnets) each received a real 1 USDC payment from the vault (`proof/chains.json`); no contract change and no vault fee change (Arbitrum left out: its fee is above the 0.06 cap). Demo step 3 now pays on Arc; run R6 9/9, proof 14/14; fresh clone `npm start` 9/9 in 3 m 51 s. README has the chain table. Left: W2.6's page labels in `web/` (frontend, waits for the go).
+**Status, 21 Dec:** W2.1–W2.5 done. 7 chains (Base, Ethereum, Avalanche, OP, Polygon, Unichain, Arc testnets) each received a real 1 USDC payment from the vault (`proof/chains.json`); no contract change and no vault fee change (Arbitrum left out: its fee is above the 0.06 cap). Demo step 3 now pays on Arc; run R6 9/9, proof 14/14; fresh clone `npm start` 9/9 in 3 m 51 s. README has the chain table. W2.6 done 22 Dec: every receipt, card and transaction shows its chain and links to that chain's explorer.
 Built only once every core row above works end to end. Each is cuttable without breaking anything. Order if time runs short: **core → W2 → W1**. Because the core is about two days ahead, both can fit before the 27 Dec proof capture, so the video and README can show them; if either slips, it is cut, not squeezed.
 
 | # | Task | Hours | Depends on | Done when |
