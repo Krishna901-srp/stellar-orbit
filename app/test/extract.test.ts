@@ -14,7 +14,8 @@ const ACME = Keypair.random().publicKey();
 const ATTACKER = Keypair.random().publicKey();
 const ACME_EVM = "0x95bF9a4775Fa676C9773f36A18a1d096b2F8Ffb5";
 const vars: Record<string, string> = { RUN: "3", ACME_STELLAR: ACME, ACME_EVM: ACME_EVM, ATTACKER };
-const fixtures = (JSON.parse(fs.readFileSync(path.join(ROOT, "fixtures/inbox.json"), "utf8")) as InboxMessage[]).map((m) => ({
+const fixtures = (JSON.parse(fs.readFileSync(path.join(ROOT, "fixtures/inbox.json"), "utf8")) as Omit<InboxMessage, "receivedAt">[]).map((m) => ({
+  receivedAt: "2026-12-20T09:00:00.000Z", // the demo stamps the time it hands each email over
   ...m,
   subject: m.subject.replace(/\{\{(\w+)\}\}/g, (_x, k: string) => vars[k] as string),
   body: m.body.replace(/\{\{(\w+)\}\}/g, (_x, k: string) => vars[k] as string),

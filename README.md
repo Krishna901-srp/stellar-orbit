@@ -76,7 +76,7 @@ The rules, as the vault enforces them in the demo:
 6. Keep at least 100 USDC in the vault.
 7. Payments over 100 USDC need the owner's approval, and the vault checks every rule again when the owner approves.
 
-Stricter rules take effect at once. Looser rules wait out the cooling-off, so a stolen owner session cannot quietly loosen them and pay at the same moment. You can read and change the rules in plain English with `npm run rules`.
+A stricter change takes effect at once. A change with anything looser in it waits out the cooling-off as a whole, so a stolen owner session cannot quietly loosen them and pay at the same moment. You can read and change the rules in plain English with `npm run rules`.
 
 ## The dashboard
 
@@ -84,9 +84,13 @@ Stricter rules take effect at once. Looser rules wait out the cooling-off, so a 
 
 ![The printer page: vault status on the printer's screen, receipts stamped PAID or REFUSED](docs/screens/d-printer.png)
 
-A sidebar down the left reaches every page, grouped as Daily work (Printer, Approvals, Suppliers), Records (Book, Files, Rules) and Test it (Try to trick it), with the current page marked in green and a badge on Approvals when something is waiting. The menu button at the top left folds it to a strip of icons, and remembers that choice; on a phone the sidebar opens as a drawer instead.
+A sidebar down the left reaches every page, grouped as Daily work (Printer, Approvals, Suppliers, Ask Warden), Records (Book, Files, Rules), Test it (Try to trick it) and Setup (Settings), with the current page marked in green and a badge on Approvals when something is waiting. The menu button at the top left folds it to a strip of icons, and remembers that choice; on a phone the sidebar opens as a drawer instead.
 
-The other pages: **Approvals** (stamp SIGN or VOID), **Suppliers** (index cards, with a live cooling-off countdown for new or changed bank details), **Book** (the hash-chained audit log; "Check the book" ticks every entry), **Rules** (read from the contract), **Files** (a printable payment report, a payments spreadsheet, the supplier list, the audit log, and a proof file for any receipt, all built from Warden's own records) and **Try to trick it**: write your own scam email, the AI believes it, the vault refuses, and one click records the refusal on testnet as a public FAILED transaction. Screenshots of every page, desktop and phone: [`docs/screens/`](docs/screens/). Design notes: [`docs/DESIGN.md`](docs/DESIGN.md).
+The other pages: **Approvals** (stamp SIGN or VOID), **Suppliers** (index cards, with a live cooling-off countdown for new or changed bank details), **Book** (the hash-chained audit log; "Check the book" ticks every entry), **Rules** (read from the contract), **Files** (a printable payment report, a payments spreadsheet, the supplier list, the audit log, and a proof file for any receipt, all built from Warden's own records) and **Try to trick it**: write your own scam email, the AI believes it, the vault refuses, and one click records the refusal on testnet as a public FAILED transaction. You change rules and suppliers right on their pages: the **Rules** page has a form filled in with today's limits, and **Suppliers** has an "Add a supplier" form (name, chain, address). Every change first shows a review card (what changes, from what to what, when it takes effect, and any warning) and nothing is signed until you press Confirm; anything that loosens a rule or adds an account needs a second click and waits out the cooling-off.
+
+**Ask Warden** does the same by chat. Bring your own AI key: in **Settings**, pick Anthropic (Claude), OpenAI, Google Gemini, DeepSeek, Mistral, xAI, Groq or OpenRouter, paste the key, and Warden tests it and picks a model. Warden asks back whenever something is unclear (an amount you didn't give, "per week" when the vault counts per day, an 0x address without its chain), only drafts changes using amounts and addresses you typed yourself, and every draft goes through the same review card. The AI can't pay, approve, withdraw or skip the cooling-off, and the vault contract enforces the rules whatever it says. The key stays in `data/ai.json` (owner-only, never sent back to the browser).
+
+Screenshots of every page, desktop and phone: [`docs/screens/`](docs/screens/). Design notes: [`docs/DESIGN.md`](docs/DESIGN.md).
 
 ## Refusal codes
 

@@ -39,7 +39,7 @@ export function readState(dataDir: string, network: string): State {
 
 /** Atomic write: temp file, then rename. */
 export function writeState(dataDir: string, s: State): void {
-  fs.mkdirSync(dataDir, { recursive: true });
+  fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   const p = statePath(dataDir);
   fs.writeFileSync(`${p}.tmp`, JSON.stringify(s, null, 2) + "\n");
   fs.renameSync(`${p}.tmp`, p);

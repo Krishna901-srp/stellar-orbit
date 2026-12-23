@@ -124,14 +124,16 @@ Real files only, built from `data/warden.db` and the vault (`app/src/web/exports
 
 | File | Route | What's in it |
 |---|---|---|
-| Payment report (.html, print to PDF) | `/api/files/report.html?days=7|30|90|365` | totals, paid by supplier and chain, every refusal with its rule and proof link, rules in force, whether the log is intact and how to check it |
-| Payments spreadsheet (.csv) | `/api/files/payments.csv?days=…` | one row per invoice |
+| Payment report (.html, print to PDF) | `/api/files/report.html?days=7|30|90|365` or `?day=YYYY-MM-DD&tz=330` | totals, paid by supplier and chain, every refusal with its rule and proof link, rules in force, whether the log is intact and how to check it |
+| Payments spreadsheet (.csv) | `/api/files/payments.csv?days=…` or `?day=…&tz=…` | one row per invoice |
 | Supplier list (.csv) | `/api/files/suppliers.csv` | read live from the vault: active and cooling-off accounts |
 | Audit log (.jsonl) | `/api/files/audit.jsonl` | raw hash-chained rows plus the hash rule |
 | Proof for one receipt, printable (.html) | `/api/files/proof/:id.html` | "Download proof" on each receipt: the email as received, decisions, transaction links, log hashes |
 | The same proof as data (.json) | `/api/files/proof/:id` | the same content, for scripts and auditors |
 
 The two HTML files use **JetBrains Mono** (OFL, Regular and Bold, v2.304, in `web/fonts/`), not the pixel fonts: they are documents for accountants. Each is one self-contained file with the fonts and logo embedded, and nothing loaded from the internet. Ligatures are off, so hashes and emails show exactly the characters they contain. In print, table headers repeat and rows don't split across pages. CSV, JSONL and JSON stay plain data, with no font or logo.
+
+**Period picker** (applies to the report and the spreadsheet): Today, One date (a date box, up to today), 7, 30 or 90 days, or Everything. A single day runs midnight to midnight in the reader's own time zone: the page sends `day` and `tz` (minutes ahead of UTC, India = 330), `oneDay()` in `exports.ts` turns them into a UTC window, and the report names the day and that window. One-day files are named after the day (`warden-report-day-2026-12-21.html`, `warden-payments-day-2026-12-21.csv`). A date that doesn't exist gets a 400. The report's "Blocked on-chain" count follows the period too.
 
 Downloads go through `download()` in `api.js` (the session token is a header, so a plain link can't be used). CSV cells that start with `= + - @` are prefixed with `'`, because supplier names come from untrusted emails.
 
@@ -142,3 +144,25 @@ Downloads go through `download()` in `api.js` (the session token is a header, so
 - **Menu button** (top left): on wide screens it folds the sidebar to a 76px icon strip and back, remembered in `localStorage` (`warden-nav`); on phones (≤760px) the sidebar is a drawer that slides in over the page, closes on Escape, on the dimmed backdrop, or when you pick a section. The old bottom tab bar is gone.
 - **Background**: a faint ledger grid, 32px lines with a stronger line every 160px. No other decoration.
 - `roam.js` blocks the sidebar's whole column on wide screens, and the drawer only while it's open.
+
+## Changing things from the dashboard, and Ask Warden (22 Dec, night)
+
+**One review step for every change.** The Rules form, the Add-a-supplier form and the chat all produce the same thing: a *draft* that the server checks (`app/src/human/changes.ts`) and keeps for 15 minutes under a random id. The page shows it as a review card: a table of what changes (now → after, tagged Stricter / Looser / New / Remove), when it takes effect, warnings, and the full rules afterwards. **Confirm and sign** is the only button that signs. Before it does, the server re-reads the vault and refuses if the rules or the supplier list changed since the review ("Review the change again"). Each draft can be used once. The vault takes the four rules as one change, so a change with anything looser in it waits as a whole, and the card says so; it also warns when confirming would cancel a change already cooling off. Loosening changes and new accounts need two clicks ("Sure? Sign it").
+
+- **Rules** (`#/rules`): four boxes prefilled with today's values (Daily limit, Largest single payment, Ask me above, Always keep), each with a one-line explanation. Only edited boxes are sent. Checks: real amounts, under a billion, Ask me above ≤ Largest single payment ≤ Daily limit. A looser change cooling off shows an **Apply now** button once its timer reaches zero (replaces `npm run rules -- --apply`).
+- **Suppliers** (`#/suppliers`): Name, Chain (Stellar plus the CCTP chains), Account address. The address must fit the chain (G… or C… on Stellar, a non-zero 0x… elsewhere) and not already be on the list. A second account for a supplier you already pay carries the "bank details changed" scam warning. Added names are remembered in `data/suppliers.json` (names only, never addresses) so the AI recognises their invoices.
+
+**Settings** (`#/settings`): provider select (Anthropic, OpenAI, Gemini, DeepSeek, Mistral, xAI, Groq, OpenRouter), a password-type key box with Show/Hide, a link to where that provider issues keys, and **Connect**, which tests the key by listing the provider's models before saving it. When connected: provider, the key's last four characters, a model picker and Disconnect (deletes the key). Provider addresses are fixed in `app/src/ai/providers.ts`; the browser never talks to a provider (the page's CSP still only allows `connect-src 'self'`). Errors never repeat the key.
+
+**Ask Warden** (`#/assistant`): a chat. Enter sends, Shift+Enter makes a new line; four starter prompts; New chat clears it. The AI answers in a fixed JSON shape, and `app/src/ai/assistant.ts` checks it before showing anything:
+
+- every amount it proposes must appear in something the owner typed, otherwise it asks "What exact amount…?";
+- "week", "month", "year" or "hour" in the owner's last message gets a "the vault counts per day" question;
+- a supplier's name and address must be the owner's own text, and an 0x address needs its chain named;
+- removal must match a supplier on the list (and asks which account if there are several);
+- if the AI has any open question, no draft is offered;
+- drafts then go through the same `changes.ts` checks as the forms.
+
+Held drafts are written to the audit log (`assistant_held`). AI requests are capped at 12 a minute, chats at 20 messages of up to 2,000 characters.
+
+With Anthropic, Warden uses the official SDK, defaults to `claude-opus-5-6` with structured output, and turns on server-side refusal fallbacks (`fallbacks: "default"`). Opus 5.6 needs an organisation with 30-day data retention; under zero data retention, pick another model in Settings.

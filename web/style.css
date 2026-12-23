@@ -333,6 +333,51 @@ input:focus-visible, textarea:focus-visible { outline: 4px solid var(--wait); ou
 .result { margin-top: 8px; }
 .result .receipt { max-width: 560px; box-shadow: var(--sh2); margin: 8px 16px 24px 8px; }
 
+/* ---------------------------------------------------------------- forms, review, chat */
+.form-card, .review, .msg, .chat-form { --soft: var(--ink-soft); --lnk: var(--link); color: var(--ink); }
+input[type="password"], select { width: 100%; background: #FFFBEF; color: var(--ink); border: 0; padding: 8px 10px; box-shadow: inset 0 0 0 4px var(--ink); font-family: var(--mono); font-size: 22px; color-scheme: light; }
+select { cursor: pointer; }
+select:focus-visible, input[type="password"]:focus-visible { outline: 4px solid var(--wait); outline-offset: 0; }
+.form-card { background: var(--paper); color: var(--ink); padding: 20px; box-shadow: var(--sh2); margin: 8px 16px 24px 8px; max-width: 760px; }
+.form-card h3 { margin-bottom: 6px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 4px 24px; }
+.fields > div { min-width: 0; }
+.fields .wide { grid-column: 1 / -1; }
+.fields .help { margin: 4px 0 0; font-size: 18px; }
+.unit { display: flex; align-items: center; gap: 8px; }
+.unit input { flex: 1 1 auto; min-width: 0; }
+.unit > span { font-family: var(--head); font-size: 16px; color: var(--soft); }
+.unit .btn { flex: none; }
+.review { background: #FFFBEF; color: var(--ink); padding: 20px; margin: 16px 16px 24px 8px; box-shadow: inset 0 0 0 4px var(--ink), var(--sh2); max-width: 760px; }
+.review h3 { margin: 4px 0 12px; }
+.changes { width: 100%; border-collapse: collapse; font-size: 20px; margin-bottom: 12px; }
+.changes th, .changes td { text-align: left; padding: 6px 8px; border-bottom: 2px dashed #CFC8B6; vertical-align: top; }
+.changes thead th { font-family: var(--head); font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--soft); font-weight: 500; }
+.changes tbody th { font-family: var(--head); font-weight: 500; font-size: 18px; }
+.changes .wrap { overflow-wrap: anywhere; }
+.tag { font-family: var(--head); font-size: 14px; letter-spacing: 1px; text-transform: uppercase; padding: 2px 8px; color: #fff; background: var(--soft); white-space: nowrap; }
+.tag.paid { background: var(--paid); } .tag.waiting { background: var(--wait-text); } .tag.refused { background: var(--void); }
+.callout.warn { background: #FBF0D0; color: #5C3D00; }
+.review .after { margin: 0; padding-left: 1.2em; }
+ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li + li { margin-top: 8px; }
+.connected { max-width: 760px; margin: 0 16px 24px 8px; }
+.connected p { margin: 4px 0; }
+.chat { max-width: 820px; }
+.chat-log { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.msg { background: var(--paper); color: var(--ink); padding: 12px 16px; box-shadow: var(--sh1); max-width: min(680px, 100%); overflow-wrap: anywhere; margin-right: 8px; }
+.msg p { margin: 4px 0; white-space: pre-wrap; }
+.msg .who { font-family: var(--head); font-size: 14px; letter-spacing: 1px; text-transform: uppercase; color: var(--soft); }
+.msg.me { align-self: flex-end; background: #D9EBD9; }
+.msg.me.failed { opacity: 0.6; }
+.msg.err { background: none; box-shadow: none; padding: 0; }
+.msg .review { margin: 12px 0 4px; box-shadow: inset 0 0 0 4px var(--ink); }
+.questions { background: #FBF0D0; padding: 8px 12px; margin-top: 8px; box-shadow: var(--b1); }
+.questions .label { margin: 0 0 4px; }
+.questions ul { margin: 0; padding-left: 1.2em; }
+.chat-form { background: var(--paper); padding: 16px; box-shadow: var(--sh2); margin: 8px 16px 16px 8px; }
+.chat-form textarea { min-height: 88px; margin-bottom: 12px; }
+.chat .presets { margin: 0 0 12px; }
+
 /* ---------------------------------------------------------------- notices, toasts */
 .callout { padding: 12px 14px; margin: 8px 0; box-shadow: var(--b1); background: var(--paper); }
 .callout.bad { background: #F7DCD6; color: #6E1E17; }
@@ -351,6 +396,9 @@ input:focus-visible, textarea:focus-visible { outline: 4px solid var(--wait); ou
 .chipbtn { font-family: var(--head); font-size: 16px; letter-spacing: 0.5px; padding: 6px 12px; border: 0; cursor: pointer; background: var(--panel); color: var(--on-desk); box-shadow: 0 0 0 4px var(--line); margin: 4px; }
 .chipbtn:hover { background: var(--body-dark); }
 .chipbtn.on { color: var(--accent); box-shadow: 0 0 0 4px var(--accent); }
+.periods .datebox { background: #FFFBEF; color: var(--ink); border: 0; padding: 4px 8px; font-size: 18px; box-shadow: inset 0 0 0 4px var(--ink); color-scheme: light; }
+.periods .datebox:focus-visible { outline: 4px solid var(--wait); outline-offset: 0; }
+.period-hint { margin: -16px 0 24px; }
 .dl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px 24px; max-width: 820px; }
 .dl-card { background: var(--paper); padding: 18px; box-shadow: var(--sh2); margin: 8px 16px 16px 8px; display: flex; flex-direction: column; gap: 8px; }
 .dl-card h3 { font-size: 24px; }

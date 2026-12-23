@@ -208,7 +208,7 @@ export class AuditDb {
   readonly db: DatabaseSync;
 
   constructor(file: string) {
-    if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 }); // invoice emails: owner only
     this.db = new DatabaseSync(file);
     this.db.exec(SCHEMA);
     migrateChainCheck(this.db);

@@ -97,7 +97,7 @@ async function main(): Promise<void> {
   }
   for (const p of newPayees) line(`  LOOSER    New payee: ${p.name} on ${p.chain === "stellar" ? "Stellar" : "Base"} ${p.address}`);
   const looser = changes.some((c) => c.kind === "LOOSEN") || newPayees.length > 0;
-  if (looser) line(`\nAnything looser waits ${formatDuration(timelock)} (the cooling-off) before it takes effect, so a stolen key cannot loosen rules instantly.`);
+  if (looser) line(`\nA rule change with anything looser in it waits ${formatDuration(timelock)} (the cooling-off) as a whole, and so does a new payee, so a stolen key cannot loosen rules instantly.`);
 
   if (!yes && !(await confirm("\nSend this to the vault, signed with your owner key?"))) {
     return line("\nNot sent. Add --yes to send it.");

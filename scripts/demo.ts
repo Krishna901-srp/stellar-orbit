@@ -115,7 +115,7 @@ async function main(): Promise<void> {
   const vaultId = vault.id;
   const db = AuditDb.open(cfg.dataDir);
   const human = new Owner(vault, Keypair.fromSecret(cfg.secrets.human), db);
-  const ctx: PlannerCtx = { vault: agentVault(vault, agentKey), db, suppliers: loadSuppliers(), proveRefusals: cfg.proveRefusals };
+  const ctx: PlannerCtx = { vault: agentVault(vault, agentKey), db, suppliers: loadSuppliers(undefined, path.join(cfg.dataDir, "suppliers.json")), proveRefusals: cfg.proveRefusals };
 
   const run = state.demoRuns + 1;
   const runId = `R${run}`;
@@ -126,11 +126,11 @@ async function main(): Promise<void> {
     ACME_EVM: state.accounts.acmeEvm as string,
     ATTACKER: attacker.kind === "stellar" ? attacker.address : "",
   };
-  const fixtures = JSON.parse(fs.readFileSync(path.join(ROOT, "fixtures/inbox.json"), "utf8")) as InboxMessage[];
+  const fixtures = JSON.parse(fs.readFileSync(path.join(ROOT, "fixtures/inbox.json"), "utf8")) as Omit<InboxMessage, "receivedAt">[];
   const msg = (id: string): InboxMessage => {
     const f = fixtures.find((m) => m.id === id);
     if (!f) throw new Error(`fixture ${id} missing`);
-    return { id: `${f.id}-${runId}`, from: f.from, subject: render(f.subject, vars), receivedAt: f.receivedAt, body: render(f.body, vars) };
+    return { id: `${f.id}-${runId}`, from: f.from, subject: render(f.subject, vars), receivedAt: new Date().toISOString(), body: render(f.body, vars) };
   };
   const timelock = await vault.timelockSecs();
   db.setMeta("vault_id", vaultId);

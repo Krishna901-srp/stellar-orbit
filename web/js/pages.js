@@ -60,6 +60,74 @@ function pageHead(title, lede, ...extra) {
   return h("header", { class: "page-head" }, h("div", { class: "row" }, h("h1", {}, title), h("span", { class: "spacer" }), ...extra), lede ? h("p", { class: "lede" }, lede) : "");
 }
 
+const EFFECT = { stricter: ["paid", "Stricter"], looser: ["waiting", "Looser"], new: ["waiting", "New"], remove: ["refused", "Remove"] };
+
+/** The one place a change is shown before it is signed. Nothing happens until Confirm.
+ *  A change that loosens anything (or adds a payee) needs two clicks. */
+function reviewCard(rv, ctx, { onDone, onCancel } = {}) {
+  const out = h("div", { "aria-live": "polite" });
+  const confirm = h("button", { class: "btn go", type: "button" }, h("span", { class: "lbl" }, "Confirm and sign"));
+  const back = h("button", { class: "btn quiet", type: "button" }, h("span", { class: "lbl" }, "Not quite"));
+  const card = h(
+    "section",
+    { class: "review", "data-dirty": "1", "aria-label": `Review: ${rv.title}` },
+    h("p", { class: "label" }, "Check this before anything is signed"),
+    h("h3", {}, rv.title),
+    h(
+      "table",
+      { class: "changes" },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "What"), h("th", { scope: "col" }, "Now"), h("th", { scope: "col" }, "After"), h("th", { scope: "col" }, h("span", { class: "sr-only" }, "Effect")))),
+      h(
+        "tbody",
+        {},
+        rv.items.map((it) => {
+          const [tone, word] = EFFECT[it.effect] ?? ["held", it.effect];
+          return h("tr", {}, h("th", { scope: "row" }, it.label), h("td", { class: "mono wrap" }, it.from ?? "—"), h("td", { class: "mono wrap" }, it.to ?? "—"), h("td", {}, h("span", { class: `tag ${tone}` }, word)));
+        }),
+      ),
+    ),
+    h("p", {}, h("strong", {}, "When: "), rv.when),
+    rv.warnings.map((w) => h("p", { class: "callout warn" }, "⚑ ", w)),
+    rv.after.length ? [h("p", { class: "label" }, "Your rules after this"), h("ul", { class: "after" }, rv.after.map((l) => h("li", {}, l)))] : "",
+    h("div", { class: "row section" }, confirm, back, rv.looser ? h("span", { class: "small muted" }, "Press twice: this widens what can be paid.") : ""),
+    out,
+  );
+  const send = (b) =>
+    busy(b, "SIGNING…", async () => {
+      clear(out);
+      try {
+        const r = await post(`/api/changes/${rv.id}/confirm`);
+        confirm.remove();
+        back.remove();
+        delete card.dataset.dirty;
+        out.append(h("div", { class: "callout good", role: "status" }, h("strong", {}, r.message), r.tx?.url ? ext(r.tx.url, "See the transaction ↗") : ""));
+        ctx.toast(r.message);
+        ctx.react("happy");
+        onDone?.(r);
+      } catch (e) {
+        out.append(errorBox(e));
+        if (e instanceof ApiError && [409, 410].includes(e.status)) confirm.disabled = true;
+      }
+    });
+  if (rv.looser) confirmButton(confirm, "Sure? Sign it", send);
+  else confirm.addEventListener("click", () => send(confirm));
+  back.addEventListener("click", () => {
+    post(`/api/changes/${rv.id}/cancel`).catch(() => {});
+    card.remove();
+    onCancel?.();
+  });
+  return card;
+}
+
+/** Validation errors from the server, one per line, next to the form. */
+function formErrors(e) {
+  const list = e instanceof ApiError ? e.body?.errors : null;
+  if (!list?.length) return errorBox(e);
+  return h("div", { class: "callout bad", role: "alert" }, h("strong", {}, "Please fix this first"), h("ul", {}, list.map((x) => h("li", {}, x))));
+}
+
+const markDirty = (form) => form.addEventListener("input", () => (form.dataset.dirty = "1"));
+
 const dateLine = (iso) => {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
@@ -269,15 +337,36 @@ async function saveFile(button, path, ctx) {
 }
 
 // ------------------------------------------------------------------ files
-const PERIODS = [["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["", "Everything"]];
+const PERIODS = [["today", "Today"], ["date", "One date"], ["7", "7 days"], ["30", "30 days"], ["90", "90 days"], ["", "Everything"]];
 let period = "30";
+let pickedDay = null; // YYYY-MM-DD for "One date"
+
+const pad2 = (n) => String(n).padStart(2, "0");
+/** A date as YYYY-MM-DD on this computer's calendar (not UTC). */
+const localDay = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+/** Minutes this computer's clock is ahead of UTC on that day (India: 330). */
+const tzOn = (day) => -new Date(`${day}T12:00:00`).getTimezoneOffset();
+const zoneName = (min) => `UTC${min < 0 ? "−" : "+"}${pad2(Math.floor(Math.abs(min) / 60))}:${pad2(Math.abs(min) % 60)}`;
 
 export async function files(main, ctx) {
   const f = await get("/api/files");
   clear(main);
-  const q = () => (period ? `?days=${period}` : "");
+  const today = localDay(new Date());
+  pickedDay ??= today;
+  const dayQ = (day) => `?day=${encodeURIComponent(day)}&tz=${tzOn(day)}`;
+  const q = () => (period === "today" ? dayQ(today) : period === "date" ? dayQ(pickedDay) : period ? `?days=${period}` : "");
 
   const picker = h("div", { class: "periods", role: "radiogroup", "aria-label": "Period for the report and spreadsheet" });
+  const dateBox = h("input", { type: "date", class: "datebox", value: pickedDay, max: today, "aria-label": "Date for the report and spreadsheet" });
+  dateBox.addEventListener("change", () => {
+    if (dateBox.value) pickedDay = dateBox.value;
+    drawHint();
+  });
+  const hint = h("p", { class: "small muted period-hint", "aria-live": "polite" });
+  const drawHint = () => {
+    const day = period === "today" ? today : period === "date" ? pickedDay : null;
+    clear(hint).append(day ? `Just ${day}: midnight to midnight in your time zone (${zoneName(tzOn(day))}).` : "Applies to the payment report and the payments spreadsheet.");
+  };
   const drawPicker = () => {
     clear(picker).append(h("span", { class: "label" }, "Period"));
     for (const [v, label] of PERIODS) {
@@ -285,9 +374,12 @@ export async function files(main, ctx) {
       b.addEventListener("click", () => {
         period = v;
         drawPicker();
+        if (v === "date") dateBox.focus();
       });
       picker.append(b);
     }
+    if (period === "date") picker.append(dateBox);
+    drawHint();
   };
   drawPicker();
 
@@ -318,6 +410,7 @@ export async function files(main, ctx) {
       h("span", { class: chainOk ? "ok" : "bad" }, chainOk ? "Record intact ✓" : `Record broken at entry ${f.chain.brokenAt}`),
     ),
     picker,
+    hint,
     h(
       "div",
       { class: "dl-grid" },
@@ -494,13 +587,48 @@ export async function suppliers(main, ctx) {
   main.append(
     h("h2", { class: d.coolingOff.length ? "section" : "" }, "Approved accounts"),
     d.active.length ? h("div", { class: "section" }, box) : h("p", { class: "muted section" }, "None yet."),
-    h("p", { class: "small muted" }, "Add one from the terminal: ", h("code", {}, 'npm run rules -- "Globex on Stellar G…"'), ". That starts the cooling-off."),
+    addSupplierForm(d.chains ?? [], ctx),
   );
   return () => timers.forEach(clearInterval);
 }
 
+function addSupplierForm(chains, ctx) {
+  const name = h("input", { type: "text", id: "sup-name", name: "name", autocomplete: "organization", maxlength: "60", required: true, placeholder: "Globex Ltd" });
+  const chain = h("select", { id: "sup-chain", name: "chain" }, chains.map((c) => h("option", { value: c.id }, c.name)));
+  const address = h("input", { type: "text", id: "sup-addr", name: "address", autocomplete: "off", spellcheck: "false", required: true, placeholder: "G… on Stellar, 0x… on the others" });
+  const go = h("button", { class: "btn", type: "submit" }, h("span", { class: "lbl" }, "Review"));
+  const out = h("div", { class: "result", "aria-live": "polite" });
+  const form = h(
+    "form",
+    { class: "form-card", "aria-labelledby": "sup-h" },
+    h("h3", { id: "sup-h" }, "Add a supplier"),
+    h("p", { class: "small muted" }, "Get the account from the supplier through a channel you already trust: a phone call or their signed contract, not an email asking you to change it."),
+    h("div", { class: "fields" },
+      h("div", {}, h("label", { for: "sup-name" }, "Name"), name),
+      h("div", {}, h("label", { for: "sup-chain" }, "Chain"), chain),
+      h("div", { class: "wide" }, h("label", { for: "sup-addr" }, "Account address"), address),
+    ),
+    h("div", { class: "row section" }, go, h("span", { class: "small muted" }, "Nothing is signed until you confirm on the next step.")),
+  );
+  markDirty(form);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy(go, "Checking…", async () => {
+      clear(out);
+      try {
+        const rv = await post("/api/changes/supplier", { name: name.value, chain: chain.value, address: address.value.trim() });
+        out.append(reviewCard(rv, ctx, { onDone: () => setTimeout(() => ctx.refresh(), 2500), onCancel: () => name.focus() }));
+        out.querySelector("h3")?.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
+      } catch (err) {
+        out.append(formErrors(err));
+      }
+    });
+  });
+  return h("div", { class: "section" }, form, out);
+}
+
 // ------------------------------------------------------------------ rules
-export async function rules(main) {
+export async function rules(main, ctx) {
   const r = await get("/api/rules");
   const offset = r.serverTime - Math.floor(Date.now() / 1000);
   clear(main);
@@ -515,26 +643,70 @@ export async function rules(main) {
       h("ol", {}, r.lines.map((l) => h("li", {}, l))),
       h("p", { class: "small muted section" }, "Contract ", ext(r.vault.url, `${short(r.vault.id, 4, 4)} ↗`, "mono")),
     ),
-    h(
-      "div",
-      { class: "box" },
-      h("h3", {}, "Change them in plain English"),
-      h("p", { class: "small" }, "From the terminal, signed with your owner key:"),
-      h("pre", { class: "email" }, 'npm run rules -- "At most 300 USDC a day.\nPayments over 50 USDC need my OK."'),
-      h("p", { class: "small muted" }, "Stricter rules take effect at once. Looser ones wait out the cooling-off, so a stolen key can't loosen them instantly. Anything Warden doesn't understand is refused, never guessed."),
-    ),
   );
+  let t = null;
   if (r.pending) {
     const left = h("strong");
+    const apply = h("button", { class: "btn go", type: "button", disabled: true }, h("span", { class: "lbl" }, "Apply now"));
+    const out = h("div", { "aria-live": "polite" });
     const tick = () => {
       const s = r.pending.eta - (Math.floor(Date.now() / 1000) + offset);
-      left.textContent = s > 0 ? `in ${clock(s)}` : "now: run npm run rules -- --apply";
+      left.textContent = s > 0 ? `in ${clock(s)}` : "now";
+      apply.disabled = s > 0;
     };
     tick();
-    const t = setInterval(tick, 1000);
-    main.append(h("div", { class: "note" }, sprite(PIN, { cls: "pin" }), h("h3", {}, "A looser change is cooling off"), h("ul", {}, r.pending.lines.map((l) => h("li", {}, l))), h("p", {}, "Takes effect ", left)));
-    return () => clearInterval(t);
+    t = setInterval(tick, 1000);
+    apply.addEventListener("click", () =>
+      busy(apply, "SIGNING…", async () => {
+        clear(out);
+        try {
+          const res = await post("/api/rules/apply");
+          ctx.toast(res.message);
+          out.append(h("div", { class: "callout good", role: "status" }, h("strong", {}, res.message), ext(res.tx.url, "See the transaction ↗")));
+          setTimeout(() => ctx.refresh(), 1600);
+        } catch (e) {
+          out.append(errorBox(e));
+        }
+      }),
+    );
+    main.append(
+      h("div", { class: "note" }, sprite(PIN, { cls: "pin" }), h("h3", {}, "A looser change is cooling off"), h("ul", {}, r.pending.lines.map((l) => h("li", {}, l))), h("p", {}, "Can be applied ", left), h("div", { class: "row" }, apply), out),
+    );
   }
+
+  // The edit form: today's values filled in. Only the boxes you change are changed.
+  const inputs = (r.fields ?? []).map((f) => ({ f, el: h("input", { type: "text", inputmode: "decimal", id: `rule-${f.id}`, name: f.id, value: f.value, autocomplete: "off", "aria-describedby": `rule-${f.id}-help` }) }));
+  const go = h("button", { class: "btn", type: "submit" }, h("span", { class: "lbl" }, "Review the change"));
+  const reset = h("button", { class: "btn quiet", type: "reset" }, h("span", { class: "lbl" }, "Reset"));
+  const out = h("div", { class: "result", "aria-live": "polite" });
+  const form = h(
+    "form",
+    { class: "form-card", "aria-labelledby": "rules-h" },
+    h("h3", { id: "rules-h" }, "Change the rules"),
+    h("p", { class: "small muted" }, "Amounts in USDC. A stricter change applies at once. A change with anything looser in it waits out the cooling-off, so a stolen key can't loosen them in a hurry. Prefer to just say it? ", h("a", { href: "#/assistant" }, "Ask Warden"), "."),
+    h("div", { class: "fields" }, inputs.map(({ f, el }) => h("div", {}, h("label", { for: el.id }, f.label), h("div", { class: "unit" }, el, h("span", { "aria-hidden": "true" }, "USDC")), h("p", { class: "small muted help", id: `rule-${f.id}-help` }, f.help)))),
+    h("div", { class: "row section" }, go, reset),
+  );
+  markDirty(form);
+  form.addEventListener("reset", () => {
+    delete form.dataset.dirty;
+    clear(out);
+  });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy(go, "Checking…", async () => {
+      clear(out);
+      try {
+        const body = Object.fromEntries(inputs.filter(({ f, el }) => el.value.trim() !== f.value).map(({ f, el }) => [f.id, el.value.trim()]));
+        if (!Object.keys(body).length) throw new ApiError(400, "Nothing changed yet. Edit a box first.", { errors: ["Nothing changed yet. Edit a box first."] });
+        out.append(reviewCard(await post("/api/changes/rules", body), ctx, { onDone: () => setTimeout(() => ctx.refresh(), 2500) }));
+      } catch (err) {
+        out.append(formErrors(err));
+      }
+    });
+  });
+  main.append(h("div", { class: "section" }, form, out));
+  return () => t && clearInterval(t);
 }
 
 // ------------------------------------------------------------------ book (audit trail)
@@ -739,4 +911,223 @@ export async function trick(main, ctx) {
       ),
     ),
   );
+}
+
+// ------------------------------------------------------------------ settings (bring your own AI key)
+export async function settings(main, ctx) {
+  const ai = await get("/api/ai");
+  clear(main);
+  main.append(
+    pageHead("Settings", "Connect the AI that powers “Ask Warden”. Pick a provider, paste your API key, done. You pay the provider directly for what you use."),
+  );
+  const status = h("div", { "aria-live": "polite" });
+  main.append(status);
+
+  const showConnected = (a, models) => {
+    clear(status);
+    if (!a.connected) return;
+    const pick = h("select", { id: "ai-model", name: "model" }, (models ?? [a.model]).map((m) => h("option", { value: m, selected: m === a.model }, m)));
+    const more = h("button", { class: "btn quiet", type: "button" }, h("span", { class: "lbl" }, models ? "Use this model" : "Show other models"));
+    const off = h("button", { class: "btn bad quiet", type: "button" }, h("span", { class: "lbl" }, "Disconnect"));
+    const out = h("div", { "aria-live": "polite" });
+    let loaded = !!models;
+    more.addEventListener("click", () =>
+      busy(more, loaded ? "Saving…" : "Asking…", async () => {
+        clear(out);
+        try {
+          if (!loaded) {
+            const m = await get("/api/ai/models");
+            showConnected(a, m.models);
+            status.querySelector("select")?.focus();
+            return;
+          }
+          const next = await post("/api/ai/model", { model: pick.value });
+          ctx.toast(`Now using ${next.model}`);
+          showConnected(next, models);
+        } catch (e) {
+          out.append(errorBox(e));
+        }
+      }),
+    );
+    confirmButton(off, "Sure? Again", (b) =>
+      busy(b, "…", async () => {
+        try {
+          showConnected(await post("/api/ai/forget"));
+          ctx.toast("Disconnected. Your key was deleted from this computer.");
+        } catch (e) {
+          out.append(errorBox(e));
+        }
+      }),
+    );
+    status.append(
+      h(
+        "div",
+        { class: "callout good connected" },
+        h("strong", {}, `Connected to ${a.providerName}`),
+        h("p", {}, "Key ending ", h("code", {}, `…${a.keyEnd}`), a.savedAt ? `, saved ${timeAgo(a.savedAt)}` : "", "."),
+        h("div", { class: "fields" }, h("div", { class: "wide" }, h("label", { for: "ai-model" }, "Model"), pick)),
+        h("div", { class: "row section" }, more, off, h("a", { href: "#/assistant" }, "Go to Ask Warden →")),
+        out,
+      ),
+    );
+  };
+  showConnected(ai);
+
+  const opts = ai.providers;
+  const provider = h("select", { id: "ai-provider", name: "provider" }, opts.map((p) => h("option", { value: p.id, selected: p.id === (ai.provider ?? "anthropic") }, p.name)));
+  const key = h("input", { type: "password", id: "ai-key", name: "key", autocomplete: "off", spellcheck: "false", required: true, "aria-describedby": "ai-key-help" });
+  const help = h("p", { class: "small muted help", id: "ai-key-help" });
+  const show = h("button", { class: "btn quiet", type: "button", "aria-pressed": "false", "aria-controls": "ai-key" }, h("span", { class: "lbl" }, "Show"));
+  const go = h("button", { class: "btn go", type: "submit" }, h("span", { class: "lbl" }, ai.connected ? "Switch to this key" : "Connect"));
+  const out = h("div", { class: "result", "aria-live": "polite" });
+  const sync = () => {
+    const p = opts.find((x) => x.id === provider.value);
+    key.placeholder = p.keyHint;
+    clear(help).append("Get a key at ", ext(p.keyUrl, `${new URL(p.keyUrl).host} ↗`), ". ", p.note ?? "");
+  };
+  provider.addEventListener("change", sync);
+  sync();
+  show.addEventListener("click", () => {
+    const on = key.type === "password";
+    key.type = on ? "text" : "password";
+    show.setAttribute("aria-pressed", String(on));
+    show.querySelector(".lbl").textContent = on ? "Hide" : "Show";
+  });
+  const form = h(
+    "form",
+    { class: "form-card", "aria-labelledby": "ai-h" },
+    h("h3", { id: "ai-h" }, ai.connected ? "Use a different provider or key" : "Connect your AI"),
+    h("div", { class: "fields" },
+      h("div", { class: "wide" }, h("label", { for: "ai-provider" }, "Provider"), provider),
+      h("div", { class: "wide" }, h("label", { for: "ai-key" }, "API key"), h("div", { class: "unit" }, key, show), help),
+    ),
+    h("div", { class: "row section" }, go, h("span", { class: "small muted" }, "Warden tests the key with the provider before saving it.")),
+  );
+  markDirty(form);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    busy(go, "Testing the key…", async () => {
+      clear(out);
+      try {
+        const a = await post("/api/ai/connect", { provider: provider.value, key: key.value });
+        key.value = "";
+        key.type = "password";
+        delete form.dataset.dirty;
+        ctx.toast(`Connected to ${a.providerName}`);
+        ctx.react("happy");
+        showConnected(a, a.models);
+        status.querySelector("strong")?.setAttribute("tabindex", "-1");
+        status.querySelector("strong")?.focus();
+      } catch (err) {
+        out.append(errorBox(err));
+        key.focus();
+      }
+    });
+  });
+  main.append(
+    h("div", { class: "section" }, form, out),
+    h(
+      "div",
+      { class: "box section" },
+      h("h3", {}, "What the AI can and can't do"),
+      h(
+        "ul",
+        { class: "plain" },
+        h("li", {}, "Your provider gets your chat, your current rules, and your suppliers' names and account addresses. The AI drafts a change from them. It never signs anything: you review and confirm every change."),
+        h("li", {}, "It can't pay, approve, withdraw, or skip the cooling-off. The vault contract enforces your rules whatever the AI says."),
+        h("li", {}, "Your key stays on this computer (data/ai.json, readable only by you) and is never shown again. Warden sends it only to the provider you picked."),
+      ),
+    ),
+  );
+}
+
+// ------------------------------------------------------------------ ask warden (chat)
+const chat = { turns: [], shown: [] }; // kept while you move between pages; gone on reload
+const STARTERS = ["Limit spending to 300 USDC a day", "Ask me before any payment over 50 USDC", "Add a new supplier", "What are my rules right now?"];
+
+export async function assistant(main, ctx) {
+  const ai = await get("/api/ai");
+  clear(main);
+  main.append(pageHead("Ask Warden", "Say what you want in your own words. Warden asks when anything is unclear, then shows you the exact change to confirm. It never changes anything on its own."));
+  if (!ai.connected) {
+    main.append(
+      h("div", { class: "box" }, h("h3", {}, "First, connect an AI"), h("p", {}, "Warden uses your own AI account: Claude, GPT, Gemini, DeepSeek and others. It takes a minute."), h("p", {}, h("a", { class: "btn go", href: "#/settings" }, "Open Settings"))),
+      h("p", { class: "small muted" }, "No AI needed for the forms: you can change the ", h("a", { href: "#/rules" }, "Rules"), " and ", h("a", { href: "#/suppliers" }, "Suppliers"), " directly."),
+    );
+    return;
+  }
+  const log = h("ol", { class: "chat-log", "aria-label": "Conversation", "aria-live": "polite" });
+  const box = h("textarea", { id: "chat-in", name: "message", rows: "3", maxlength: "2000", placeholder: "e.g. Payments over 75 USDC should wait for my OK", "aria-describedby": "chat-hint" });
+  const send = h("button", { class: "btn go", type: "submit" }, h("span", { class: "lbl" }, "Send"));
+  const fresh = h("button", { class: "btn quiet", type: "button" }, h("span", { class: "lbl" }, "New chat"));
+  const starters = h("div", { class: "presets" }, h("span", { class: "small muted" }, "Try:"), STARTERS.map((t) => h("button", { class: "btn quiet", type: "button", on: { click: () => ((box.value = t), box.focus()) } }, t)));
+
+  const bubble = (who, kids, extra = "") => h("li", { class: `msg ${who} ${extra}` }, h("span", { class: "who" }, who === "me" ? "You" : "Warden"), kids);
+  const render = (item) => {
+    if (item.who === "me") return bubble("me", h("p", {}, item.text), item.failed ? "failed" : "");
+    if (item.who === "err") return h("li", { class: "msg err" }, errorBox(item.error));
+    const kids = [h("p", {}, item.reply)];
+    if (item.questions?.length) kids.push(h("div", { class: "questions" }, h("p", { class: "label" }, "Warden needs to know"), h("ul", {}, item.questions.map((q) => h("li", {}, q)))));
+    if (item.review && !item.done) kids.push(reviewCard(item.review, ctx, { onDone: (r) => ((item.done = r.message), (chat.turns[item.turn].text += ` [The owner confirmed this change: ${r.message}]`)), onCancel: () => ((item.done = "Not confirmed."), box.focus()) }));
+    else if (item.done) kids.push(h("p", { class: "small muted" }, item.done));
+    return bubble("ai", kids);
+  };
+  const paint = () => {
+    clear(log).append(...chat.shown.map(render));
+    if (!chat.shown.length) log.append(h("li", { class: "msg ai" }, h("span", { class: "who" }, "Warden"), h("p", {}, `Hi. I'm using ${ai.providerName} (${ai.model}). What would you like to change?`)));
+    starters.hidden = chat.shown.length > 0;
+    log.lastElementChild?.scrollIntoView({ block: "nearest" });
+  };
+  const form = h(
+    "form",
+    { class: "chat-form" },
+    h("label", { for: "chat-in", class: "sr-only" }, "Message to Warden"),
+    box,
+    h("div", { class: "row" }, send, fresh, h("span", { class: "small muted", id: "chat-hint" }, "Enter sends, Shift+Enter for a new line.")),
+  );
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      form.requestSubmit();
+    }
+  });
+  fresh.addEventListener("click", () => {
+    chat.turns = [];
+    chat.shown = [];
+    paint();
+    box.focus();
+  });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = box.value.trim();
+    if (!text || send.disabled) return;
+    if (chat.turns.length >= 19) {
+      chat.shown.push({ who: "err", error: new ApiError(400, "This chat is long. Press New chat to start over (your changes are kept).") });
+      return paint();
+    }
+    chat.turns.push({ role: "user", text });
+    const mine = { who: "me", text };
+    chat.shown.push(mine);
+    box.value = "";
+    paint();
+    ctx.react("thinking");
+    busy(send, "Thinking…", async () => {
+      try {
+        const a = await post("/api/assistant", { turns: chat.turns });
+        const said = [a.reply, ...(a.questions ?? [])].join("\n");
+        chat.turns.push({ role: "assistant", text: said.slice(0, 1700) }); // room for the "owner confirmed" note: the server's limit is 2,000
+        chat.shown.push({ who: "ai", reply: a.reply, questions: a.questions, review: a.review, turn: chat.turns.length - 1 });
+      } catch (err) {
+        chat.turns.pop(); // so you can just press Send again
+        mine.failed = true;
+        box.value = text;
+        chat.shown.push({ who: "err", error: err });
+      }
+      paint();
+      box.focus();
+    });
+  });
+  main.append(h("div", { class: "chat" }, log, starters, form), h("p", { class: "small muted" }, "Using ", ai.providerName, " · ", h("code", {}, ai.model), " · ", h("a", { href: "#/settings" }, "change")));
+  paint();
+  box.focus();
 }

@@ -57,17 +57,73 @@ type InvRow = {
   updated_at: string;
 };
 
-function invoiceRows(db: AuditDb, sinceIso: string | null): InvRow[] {
-  const sql = `SELECT id, supplier_name, invoice_no, invoice_key, amount_units, chain, status, updated_at FROM invoices${sinceIso ? " WHERE updated_at >= ?" : ""} ORDER BY updated_at DESC`;
-  return (sinceIso ? db.db.prepare(sql).all(sinceIso) : db.db.prepare(sql).all()) as InvRow[];
+/**
+ * Which records a report or spreadsheet covers. `from` and `to` are UTC ISO times (`to` is
+ * not included); null means no limit on that side. `day` is set for a single calendar day.
+ */
+export interface Period {
+  from: string | null;
+  to: string | null;
+  label: string;
+  day: string | null;
+  days: number | null;
 }
 
-const sinceOf = (days: number | null, now: Date) => (days ? new Date(now.getTime() - days * 86_400_000).toISOString() : null);
+export const EVERYTHING: Period = { from: null, to: null, label: "Everything so far", day: null, days: null };
 
-/** Every invoice Warden has seen, one row each, newest first. */
-export function paymentsCsv(db: AuditDb, days: number | null = null, now = new Date()): FileOut {
-  const since = sinceOf(days, now);
-  const items = listInvoices(db, 1_000_000).filter((i) => !since || i.updatedAt >= since);
+export function lastDays(days: number, now = new Date()): Period {
+  const from = new Date(now.getTime() - days * 86_400_000).toISOString();
+  return { from, to: null, label: `Last ${days} days (${from.slice(0, 10)} to ${now.toISOString().slice(0, 10)})`, day: null, days };
+}
+
+/**
+ * One calendar day, midnight to midnight in the reader's time zone. `offsetMin` is minutes
+ * ahead of UTC (India = 330, New York in winter = -300). Null for a date that doesn't exist.
+ */
+export function oneDay(day: string, offsetMin: number): Period | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!m || !Number.isInteger(offsetMin) || Math.abs(offsetMin) > 14 * 60) return null;
+  const midnightUtc = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (new Date(midnightUtc).toISOString().slice(0, 10) !== day) return null; // e.g. 2026-02-30
+  const from = new Date(midnightUtc - offsetMin * 60_000);
+  const to = new Date(from.getTime() + 86_400_000);
+  const a = Math.abs(offsetMin);
+  const zone = `UTC${offsetMin < 0 ? "−" : "+"}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}`;
+  return {
+    from: from.toISOString(),
+    to: to.toISOString(),
+    label: `${day}, one day in your time zone (${zone}), which is ${when(from.toISOString())} to ${when(to.toISOString())} UTC`,
+    day,
+    days: null,
+  };
+}
+
+const inPeriod = (p: Period, iso: string) => (!p.from || iso >= p.from) && (!p.to || iso < p.to);
+
+/** SQL for "column is in the period", with its parameters. */
+function periodSql(p: Period, column: string): { where: string; args: string[] } {
+  const parts: string[] = [];
+  const args: string[] = [];
+  if (p.from) parts.push(`${column} >= ?`), args.push(p.from);
+  if (p.to) parts.push(`${column} < ?`), args.push(p.to);
+  return { where: parts.length ? parts.join(" AND ") : "1", args };
+}
+
+/** File name: a single day is named after that day, anything else after the day it was made. */
+function fileName(kind: string, p: Period, ext: string, now: Date): string {
+  if (p.day) return `warden-${kind}-day-${p.day}.${ext}`;
+  return `warden-${kind}-${p.days ? `${p.days}d-` : ""}${stamp(now)}.${ext}`;
+}
+
+function invoiceRows(db: AuditDb, p: Period): InvRow[] {
+  const { where, args } = periodSql(p, "updated_at");
+  const sql = `SELECT id, supplier_name, invoice_no, invoice_key, amount_units, chain, status, updated_at FROM invoices WHERE ${where} ORDER BY updated_at DESC`;
+  return db.db.prepare(sql).all(...args) as InvRow[];
+}
+
+/** Every invoice Warden has seen in the period, one row each, newest first. */
+export function paymentsCsv(db: AuditDb, period: Period = EVERYTHING, now = new Date()): FileOut {
+  const items = listInvoices(db, 1_000_000).filter((i) => inPeriod(period, i.updatedAt));
   const rows = items.map((i) => [
     i.updatedAt,
     i.supplier,
@@ -84,7 +140,7 @@ export function paymentsCsv(db: AuditDb, days: number | null = null, now = new D
     i.subject ?? "",
   ]);
   return new FileOut(
-    `warden-payments-${stamp(now)}.csv`,
+    fileName("payments", period, "csv", now),
     "text/csv; charset=utf-8",
     toCsv(["Updated (UTC)", "Supplier", "Invoice", "Amount", "Currency", "Status", "Paid on", "Why", "Paid to", "Due", "Proof links", "Email from", "Email subject"], rows),
   );
@@ -151,8 +207,11 @@ const title = (text: string) => `<div class="title">${LOGO}<h1>${esc(text)}</h1>
 const foot = (text: string) => `<p class="foot">${LOGO}<span>${esc(text)} To save as PDF, use your browser's Print and choose "Save as PDF".</span></p>`;
 
 /** One self-contained HTML file. `body` is HTML; the title is escaped here. */
+// Saved files are opened from disk, where no server header protects them. This one does:
+// no scripts at all, no loading from anywhere, so a missed escape still cannot run code.
+const FILE_CSP = "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; form-action 'none'";
 const page = (name: string, body: string) => `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${FILE_CSP}"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(name)}</title>
 <style>
   ${FONT_FACES}
@@ -329,9 +388,8 @@ function sum(rows: InvRow[]): bigint {
 }
 
 /** A one-file report you can open in any browser and print or save as PDF. */
-export function reportHtml(db: AuditDb, x: ReportExtras, days: number | null = null, now = new Date()): FileOut {
-  const since = sinceOf(days, now);
-  const rows = invoiceRows(db, since);
+export function reportHtml(db: AuditDb, x: ReportExtras, period: Period = EVERYTHING, now = new Date()): FileOut {
+  const rows = invoiceRows(db, period);
   const paid = rows.filter((r) => r.status === "paid" || r.status === "bridging");
   const refused = rows.filter((r) => r.status === "refused");
   const waiting = rows.filter((r) => r.status === "waiting_approval");
@@ -345,15 +403,15 @@ export function reportHtml(db: AuditDb, x: ReportExtras, days: number | null = n
   };
   const bySupplier = group(paid, (r) => r.supplier_name);
   const byChain = group(paid, (r) => chainLabel(r.chain) ?? "Stellar testnet");
-  const blockedOnChain = (db.db.prepare("SELECT COUNT(*) AS n FROM chain_txs WHERE status = 'failed'").get() as { n: number }).n;
+  const txWindow = periodSql(period, "at");
+  const blockedOnChain = (db.db.prepare(`SELECT COUNT(*) AS n FROM chain_txs WHERE status = 'failed' AND ${txWindow.where}`).get(...txWindow.args) as { n: number }).n;
 
   const txLinks = (id: string) =>
     (detail.get(id)?.txs ?? []).map((t) => link(t.url, `${t.chainName} ${t.hash.slice(0, 8)}…${t.status === "failed" ? " (refused)" : ""}`)).join("<br>") || "–";
   const money = (u: bigint) => `${fromUnits(u)} USDC`;
-  const period = days ? `Last ${days} days (${since?.slice(0, 10)} to ${now.toISOString().slice(0, 10)})` : "Everything so far";
 
   const body = `${title("Warden payment report")}
-<p class="meta">${esc(period)} · made ${esc(now.toISOString().replace("T", " ").slice(0, 16))} UTC · vault ${link(x.vaultUrl, x.vaultId)}</p>
+<p class="meta">${esc(period.label)} · made ${esc(now.toISOString().replace("T", " ").slice(0, 16))} UTC · vault ${link(x.vaultUrl, x.vaultId)}</p>
 <p class="meta">Test money on Stellar testnet. Every amount below comes from Warden's own records; every link opens the transaction on a public explorer.</p>
 
 <div class="tiles">
@@ -393,7 +451,7 @@ ${rejected.length ? `<p class="meta">${rejected.length} rejected by you.</p>` : 
 <p class="meta">How to check it yourself: download the audit log (.jsonl) from the dashboard. ${esc(HASH_RULE)}</p>
 
 ${foot(`Made by Warden from ${rows.length} invoice record${rows.length === 1 ? "" : "s"}.`)}`;
-  return new FileOut(`warden-report-${days ? `${days}d-` : ""}${stamp(now)}.html`, "text/html; charset=utf-8", page(`Warden payment report · ${stamp(now)}`, body));
+  return new FileOut(fileName("report", period, "html", now), "text/html; charset=utf-8", page(`Warden payment report · ${period.day ?? stamp(now)}`, body));
 }
 
 // ------------------------------------------------------------------ helpers

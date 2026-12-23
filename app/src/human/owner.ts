@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import type { Keypair } from "@stellar/stellar-sdk";
 import type { Dest, Rules } from "../agent/types.ts";
 import { AuditDb, explorerUrl, sha256 } from "../audit/db.ts";
-import { destText, fromUnits } from "../stellar/codec.ts";
+import { destKey, destText, fromUnits } from "../stellar/codec.ts";
 import type { Vault } from "../stellar/vault.ts";
 
 export type Channel = "dashboard" | "cli" | "demo-script";
@@ -58,12 +58,49 @@ export class Owner {
     return this.decide(proposalActionId, "reject", channel);
   }
 
+  /** Proposals being decided right now: a double click must not send two transactions. */
+  private readonly deciding = new Set<number>();
+
   private async decide(proposalActionId: number, decision: "approve" | "reject", channel: Channel): Promise<OwnerResult> {
-    const p = this.db.db.prepare("SELECT proposal_id, invoice_id, status FROM actions WHERE id = ? AND role = 'propose'").get(proposalActionId) as
-      | { proposal_id: number | null; invoice_id: string | null; status: string }
+    if (this.deciding.has(proposalActionId)) throw new Error("That decision is already being sent. Wait a few seconds.");
+    this.deciding.add(proposalActionId);
+    try {
+      return await this.decideOnce(proposalActionId, decision, channel);
+    } finally {
+      this.deciding.delete(proposalActionId);
+    }
+  }
+
+  private async decideOnce(proposalActionId: number, decision: "approve" | "reject", channel: Channel): Promise<OwnerResult> {
+    const p = this.db.db
+      // Same vault only: proposal ids restart at 1 on every new vault, so an old row's
+      // "proposal 3" is a different payment on today's vault.
+      .prepare("SELECT proposal_id, invoice_id, status, dest_json, amount_units, invoice_key FROM actions WHERE id = ? AND role = 'propose' AND vault_id = ?")
+      .get(proposalActionId, this.vault.id) as
+      | { proposal_id: number | null; invoice_id: string | null; status: string; dest_json: string | null; amount_units: string | null; invoice_key: string | null }
       | undefined;
     if (!p || p.proposal_id === null) throw new Error(`no proposal for action ${proposalActionId}`);
     if (p.status !== "awaiting_approval") throw new Error(`proposal ${p.proposal_id} is ${p.status}`);
+    if (decision === "approve") {
+      // What you sign must be what you were shown: the dashboard shows Warden's records,
+      // the key signs the on-chain proposal. Refuse if the two disagree.
+      const onChain = await this.vault.proposal(p.proposal_id);
+      const problem = !onChain
+        ? "is not in the vault"
+        : onChain.status !== "pending"
+          ? `is already ${onChain.status} in the vault`
+          : p.dest_json === null || destKey(onChain.dest) !== destKey(JSON.parse(p.dest_json) as Dest)
+            ? "pays a different account in the vault than Warden's records show"
+            : p.amount_units === null || onChain.amount !== BigInt(p.amount_units)
+              ? "is for a different amount in the vault than Warden's records show"
+              : p.invoice_key !== null && onChain.invoice !== p.invoice_key
+                ? "names a different invoice in the vault than Warden's records show"
+                : null;
+      if (problem) {
+        this.db.audit("owner_approve_blocked", { proposalId: p.proposal_id, channel, problem }, p.invoice_id);
+        throw new Error(`Not approved: proposal ${p.proposal_id} ${problem}. Nothing was signed.`);
+      }
+    }
     const id = this.action(decision, channel, { invoiceId: p.invoice_id, reason: `Owner ${decision}s proposal ${p.proposal_id}.` });
     const tx = decision === "approve" ? await this.vault.approve(this.key, p.proposal_id) : await this.vault.reject(this.key, p.proposal_id);
     const ok = tx.status === "SUCCESS";

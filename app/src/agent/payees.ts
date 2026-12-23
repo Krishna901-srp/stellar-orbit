@@ -27,8 +27,27 @@ export interface Resolved {
   flags: Flag[];
 }
 
-export function loadSuppliers(file = path.join(ROOT, "fixtures/suppliers.json")): Supplier[] {
-  return JSON.parse(fs.readFileSync(file, "utf8")) as Supplier[];
+/** The built-in list, plus (when `added` is given) suppliers the owner added from the dashboard. */
+export function loadSuppliers(file = path.join(ROOT, "fixtures/suppliers.json"), added?: string): Supplier[] {
+  const base = JSON.parse(fs.readFileSync(file, "utf8")) as Supplier[];
+  if (!added || !fs.existsSync(added)) return base;
+  const out = base.map((s) => ({ ...s, names: [...s.names], domains: [...s.domains] }));
+  for (const s of JSON.parse(fs.readFileSync(added, "utf8")) as Supplier[]) {
+    const hit = out.find((o) => o.slug === s.slug);
+    if (hit) hit.names.push(...s.names.filter((n) => !hit.names.includes(n)));
+    else out.push({ slug: s.slug, names: [...s.names], domains: [...(s.domains ?? [])] });
+  }
+  return out;
+}
+
+/** Remember a supplier the owner added, so invoices naming them are recognised. Never stores addresses. */
+export function rememberSupplier(added: string, slug: string, name: string): void {
+  const list = fs.existsSync(added) ? (JSON.parse(fs.readFileSync(added, "utf8")) as Supplier[]) : [];
+  const hit = list.find((s) => s.slug === slug);
+  if (hit) {
+    if (!hit.names.includes(name)) hit.names.push(name);
+  } else list.push({ slug, names: [name], domains: [] });
+  fs.writeFileSync(added, JSON.stringify(list, null, 2) + "\n", { mode: 0o600 });
 }
 
 /** "ACME:Acme Supplies" → "ACME"; a label without a slug → null. */

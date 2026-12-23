@@ -7,7 +7,13 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
-import { labelName, labelSlug, loadSuppliers } from "../agent/payees.ts";
+import { labelName, labelSlug, loadSuppliers, rememberSupplier } from "../agent/payees.ts";
+import { type AssistantCtx, cleanTurns, converse, MAX_TEXT, MAX_TURNS } from "../ai/assistant.ts";
+import { AiError, listModels, pickModel, providerById, PROVIDERS } from "../ai/providers.ts";
+import { cleanKey, forgetAi, loadAi, publicAi, saveAi } from "../ai/settings.ts";
+import { type Checked, describe, type Draft, FIELD_ORDER, RULE_FIELDS, rulesDraft, SUPPLIER_CHAINS, supplierDraft } from "../human/changes.ts";
+import { diffRules } from "../rules/parse.ts";
+import { formatDuration } from "../stellar/errors.ts";
 import type { Dest, PayeeEntry, Rules } from "../agent/types.ts";
 import { AuditDb } from "../audit/db.ts";
 import { bytes32HexToEvm } from "../cctp/evm.ts";
@@ -20,7 +26,7 @@ import { explain, friendlyError } from "../stellar/errors.ts";
 import { SimulationRefused, StellarClient } from "../stellar/tx.ts";
 import { Vault } from "../stellar/vault.ts";
 import { type CctpChain, chainByDomain, domainName, evmAddressUrl } from "../cctp/chains.ts";
-import { FileOut, auditJsonl, exportCounts, paymentsCsv, proofHtml, proofJson, reportHtml, suppliersCsv } from "./exports.ts";
+import { EVERYTHING, FileOut, type Period, auditJsonl, exportCounts, lastDays, oneDay, paymentsCsv, proofHtml, proofJson, reportHtml, suppliersCsv } from "./exports.ts";
 import { assess, presets, record } from "./trick.ts";
 import { auditRows, counts, decidedApprovals, invoiceDetail, listInvoices, pendingApprovals } from "./views.ts";
 
@@ -39,8 +45,14 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "Cross-Origin-Opener-Policy": "same-origin",
+  // Other sites may not embed or read our files, even ones that need no token.
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
   "Cache-Control": "no-store",
 };
+/** Each "Check it" asks the live vault (a free dry run on a public testnet RPC): cap it. */
+const TRICK_CHECKS_PER_MINUTE = 20;
 const MAX_BODY = 16 * 1024;
 
 class HttpError extends Error {
@@ -83,10 +95,12 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
   const vault = new Vault(client, cfg.vaultId as string, agentKey.publicKey(), cfg.usdcSac);
   const db = AuditDb.open(cfg.dataDir);
   const owner = new Owner(vault, Keypair.fromSecret(cfg.secrets.human), db);
-  const suppliers = loadSuppliers();
+  const addedSuppliers = path.join(cfg.dataDir, "suppliers.json");
+  const suppliers = loadSuppliers(undefined, addedSuppliers);
   const token = crypto.randomBytes(24).toString("base64url");
   const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
   const trickLog: number[] = [];
+  const checkLog: number[] = [];
 
   // ---- chain state, cached briefly so polling tabs do not hammer the RPC
   let cache: { at: number; value: unknown } | null = null;
@@ -178,12 +192,59 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
     }
   }
 
+  // ---- changes the owner reviews, then confirms (the forms and the AI assistant)
+  type Kept = { draft: Draft; at: number; text: string };
+  type VaultNow = AssistantCtx & { rulesWaiting: boolean };
+  const drafts = new Map<string, Kept>();
+  const DRAFT_TTL = 15 * 60_000;
+  const aiLog: number[] = [];
+  function keepDraft(draft: Draft, text: string, ctx: VaultNow) {
+    const now = Date.now();
+    for (const [k, v] of drafts) if (now - v.at > DRAFT_TTL) drafts.delete(k);
+    while (drafts.size >= 50) drafts.delete(drafts.keys().next().value as string);
+    const id = crypto.randomBytes(9).toString("base64url");
+    drafts.set(id, { draft, at: now, text: text.slice(0, 500) });
+    return { id, ...describe(draft, ctx.timelockSecs, ctx.rulesWaiting) };
+  }
+  function checked<T>(c: Checked<T>): T {
+    if (!c.ok) throw new HttpError(400, c.errors.join(" "), { error: c.errors.join(" "), errors: c.errors });
+    return c.draft;
+  }
+  async function vaultNow(): Promise<VaultNow> {
+    const [rules, timelockSecs, active, cooling, waiting] = await Promise.all([vault.rules(), vault.timelockSecs(), vault.allowlist(), vault.pendingAllow(), vault.pendingRules()]);
+    return { rules, timelockSecs, active, cooling, rulesWaiting: waiting !== null };
+  }
+  /** Each AI request costs the owner money: cap them. */
+  function aiBudget() {
+    const now = Date.now();
+    while (aiLog.length && now - (aiLog[0] as number) > 60_000) aiLog.shift();
+    if (aiLog.length >= 12) throw new HttpError(429, "That's 12 AI requests this minute. Wait a moment and try again.");
+    aiLog.push(now);
+  }
+  const aiFail = (e: unknown): never => {
+    if (e instanceof AiError) throw new HttpError(502, e.message);
+    throw e;
+  };
+  const aiView = () => ({
+    ...publicAi(loadAi(cfg.dataDir)),
+    providers: PROVIDERS.map(({ id, name, keyUrl, keyHint, note }) => ({ id, name, keyUrl, keyHint, note: note ?? null })),
+  });
+
   // ---- routes
   type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, url: URL) => Promise<unknown>;
-  /** ?days=7|30|90|365, anything else means everything. */
-  const daysOf = (url: URL) => {
+  /**
+   * ?day=YYYY-MM-DD&tz=330 is one calendar day in the reader's time zone (tz = minutes ahead
+   * of UTC); ?days=7|30|90|365 is the last so many days; anything else means everything.
+   */
+  const periodOf = (url: URL): Period => {
+    const day = url.searchParams.get("day");
+    if (day !== null) {
+      const p = oneDay(day, Number(url.searchParams.get("tz") ?? "0"));
+      if (!p) throw new HttpError(400, "Pick a real date, like 2026-12-21.");
+      return p;
+    }
     const d = Number(url.searchParams.get("days"));
-    return [7, 30, 90, 365].includes(d) ? d : null;
+    return [7, 30, 90, 365].includes(d) ? lastDays(d) : EVERYTHING;
   };
   const routes: Array<[string, RegExp, Handler]> = [
     [
@@ -209,7 +270,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
     ["GET", /^\/api\/approvals$/, async () => ({ pending: pendingApprovals(db), history: decidedApprovals(db) })],
     [
       "POST",
-      /^\/api\/approvals\/(\d+)\/(approve|reject)$/,
+      /^\/api\/approvals\/(\d{1,12})\/(approve|reject)$/,
       async (m) => {
         const id = Number(m[1]);
         const r = await ownerAction(() => (m[2] === "approve" ? owner.approve(id, "dashboard") : owner.reject(id, "dashboard")));
@@ -221,7 +282,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
       /^\/api\/payees$/,
       async () => {
         const [active, cooling] = await Promise.all([vault.allowlist(), vault.pendingAllow()]);
-        return { active: active.map((p) => payeeView(p, active)), coolingOff: cooling.map((p) => payeeView(p, active)), serverTime: Math.floor(Date.now() / 1000) };
+        return { active: active.map((p) => payeeView(p, active)), coolingOff: cooling.map((p) => payeeView(p, active)), serverTime: Math.floor(Date.now() / 1000), chains: SUPPLIER_CHAINS };
       },
     ],
     [
@@ -243,6 +304,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
           rules: rulesWire(rules),
           pending: pending ? { lines: renderRules(pending.rules, timelock).map((l) => l.text), eta: pending.eta } : null,
           timelockSecs: timelock,
+          fields: FIELD_ORDER.map((f) => ({ id: f, ...RULE_FIELDS[f], value: fromUnits(rules[f]) })),
           serverTime: Math.floor(Date.now() / 1000),
           vault: { id: vault.id, url: `https://stellar.expert/explorer/testnet/contract/${vault.id}` },
         };
@@ -251,7 +313,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
     ["GET", /^\/api\/audit$/, async () => ({ items: auditRows(db) })],
     // ---- downloads (real files from the audit DB and the vault)
     ["GET", /^\/api\/files$/, async () => ({ ...exportCounts(db), chain: db.verifyChain() })],
-    ["GET", /^\/api\/files\/payments\.csv$/, async (_m, _b, url) => paymentsCsv(db, daysOf(url))],
+    ["GET", /^\/api\/files\/payments\.csv$/, async (_m, _b, url) => paymentsCsv(db, periodOf(url))],
     ["GET", /^\/api\/files\/audit\.jsonl$/, async () => auditJsonl(db)],
     [
       "GET",
@@ -270,7 +332,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
         return reportHtml(
           db,
           { vaultId: vault.id, vaultUrl: `https://stellar.expert/explorer/testnet/contract/${vault.id}`, rules: renderRules(rules, timelock, { paused }).map((l) => l.text), chain: db.verifyChain() },
-          daysOf(url),
+          periodOf(url),
         );
       },
     ],
@@ -309,6 +371,10 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
         const from = typeof body.from === "string" ? body.from.slice(0, 200) : "";
         if (!text.trim()) throw new HttpError(400, "Write an email first.");
         if (text.length > 10_000) throw new HttpError(400, "That email is too long (10,000 characters max).");
+        const now = Date.now();
+        while (checkLog.length && now - (checkLog[0] as number) > 60_000) checkLog.shift();
+        if (checkLog.length >= TRICK_CHECKS_PER_MINUTE) throw new HttpError(429, `That's ${TRICK_CHECKS_PER_MINUTE} checks this minute. Wait a moment and try again.`);
+        checkLog.push(now);
         return assess(vault, suppliers, from, text);
       },
     ],
@@ -325,6 +391,134 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
         invalidate();
         if ("error" in r) throw new HttpError(409, r.error);
         return r;
+      },
+    ],
+    // ---- AI connection (bring your own key). The key is stored on this machine and never sent back.
+    ["GET", /^\/api\/ai$/, async () => aiView()],
+    [
+      "POST",
+      /^\/api\/ai\/connect$/,
+      async (_m, body) => {
+        const p = typeof body.provider === "string" ? providerById(body.provider) : undefined;
+        if (!p) throw new HttpError(400, "Pick an AI provider.");
+        const key = cleanKey(body.key);
+        if (!key) throw new HttpError(400, "That doesn't look like an API key. Paste the whole key, with no spaces in it.");
+        aiBudget();
+        const models = await listModels(p.id, key).catch(aiFail);
+        if (!models.length) throw new HttpError(400, `${p.name} accepted the key, but it offers no chat models Warden can use.`);
+        const model = typeof body.model === "string" && models.includes(body.model) ? body.model : (pickModel(p.id, models) as string);
+        saveAi(cfg.dataDir, { provider: p.id, model, key });
+        db.audit("ai_connected", { provider: p.id, model, channel: "dashboard" });
+        return { ...aiView(), models };
+      },
+    ],
+    [
+      "GET",
+      /^\/api\/ai\/models$/,
+      async () => {
+        const s = loadAi(cfg.dataDir);
+        if (!s) throw new HttpError(409, "Connect an AI provider first.");
+        return { models: await listModels(s.provider, s.key).catch(aiFail), model: s.model };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/ai\/model$/,
+      async (_m, body) => {
+        const s = loadAi(cfg.dataDir);
+        if (!s) throw new HttpError(409, "Connect an AI provider first.");
+        const model = typeof body.model === "string" ? body.model : "";
+        if (!(await listModels(s.provider, s.key).catch(aiFail)).includes(model)) throw new HttpError(400, "That model isn't available with this key.");
+        saveAi(cfg.dataDir, { provider: s.provider, model, key: s.key });
+        db.audit("ai_model_changed", { provider: s.provider, model, channel: "dashboard" });
+        return aiView();
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/ai\/forget$/,
+      async () => {
+        const had = loadAi(cfg.dataDir);
+        forgetAi(cfg.dataDir);
+        if (had) db.audit("ai_disconnected", { provider: had.provider, channel: "dashboard" });
+        return aiView();
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/assistant$/,
+      async (_m, body) => {
+        const s = loadAi(cfg.dataDir);
+        if (!s) throw new HttpError(409, "Connect an AI provider first, in Settings.");
+        const turns = cleanTurns(body.turns);
+        if (!turns) throw new HttpError(400, `Keep each message under ${MAX_TEXT} characters and the chat under ${MAX_TURNS} messages. Start a new chat if it gets long.`);
+        aiBudget();
+        const ctx = await vaultNow();
+        const a = await converse(s, turns, ctx).catch(aiFail);
+        if (a.held.length) db.audit("assistant_held", { held: a.held, channel: "dashboard" });
+        const said = turns.filter((t) => t.role === "user").map((t) => t.text);
+        return { reply: a.reply, questions: a.questions, review: a.draft ? keepDraft(a.draft, `Asked Warden: ${said[said.length - 1] ?? ""}`, ctx) : null };
+      },
+    ],
+    // ---- reviewed changes: the forms make a draft, the owner confirms it, only then is anything signed
+    [
+      "POST",
+      /^\/api\/changes\/rules$/,
+      async (_m, body) => {
+        const ctx = await vaultNow();
+        const input = Object.fromEntries(FIELD_ORDER.map((f) => [f, typeof body[f] === "string" ? (body[f] as string) : null]));
+        return keepDraft(checked(rulesDraft(ctx.rules, input)), "Rules form on the dashboard", ctx);
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/changes\/supplier$/,
+      async (_m, body) => {
+        const ctx = await vaultNow();
+        return keepDraft(checked(supplierDraft(body, ctx.active, ctx.cooling)), "Supplier form on the dashboard", ctx);
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/changes\/([A-Za-z0-9_-]{12})\/(confirm|cancel)$/,
+      async (m) => {
+        const kept = drafts.get(m[1] as string);
+        drafts.delete(m[1] as string); // one use, either way
+        if (m[2] === "cancel") return { ok: true };
+        if (!kept || Date.now() - kept.at > DRAFT_TTL) throw new HttpError(410, "This review has expired. Make the change again.");
+        const ctx = await vaultNow();
+        const d = kept.draft;
+        if (d.kind === "rules") {
+          if (diffRules(ctx.rules, d.base).length) throw new HttpError(409, "The rules changed since you reviewed this. Review the change again.");
+          const r = await ownerAction(() => owner.setRules(d.next, kept.text, "dashboard"));
+          return { ok: true, tx: r, message: r.eta ? `Saved. Today's rules stay in force until you apply this on the Rules page, after the ${formatDuration(ctx.timelockSecs)} cooling-off.` : "Done. The vault enforces the new rules now." };
+        }
+        const known = [...ctx.active, ...ctx.cooling].some((p) => destKey(p.dest) === destKey(d.dest));
+        if (d.kind === "add_supplier") {
+          if (known) throw new HttpError(409, "That account is already on your list.");
+          const r = await ownerAction(() => owner.queuePayee(d.dest, d.label, "dashboard"));
+          rememberSupplier(addedSuppliers, d.slug, d.name);
+          const hit = suppliers.find((x) => x.slug === d.slug);
+          if (hit) {
+            if (!hit.names.includes(d.name)) hit.names.push(d.name);
+          } else suppliers.push({ slug: d.slug, names: [d.name], domains: [] });
+          return { ok: true, tx: r, message: `Added. ${d.name} can be paid after the ${formatDuration(ctx.timelockSecs)} cooling-off, once you press Activate on the Suppliers page.` };
+        }
+        if (!known) throw new HttpError(409, "That account isn't on your list any more.");
+        const r = await ownerAction(() => owner.removePayee(d.dest, "dashboard"));
+        return { ok: true, tx: r, message: `Removed. The vault will refuse payments to that ${d.name} account.` };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/rules\/apply$/,
+      async () => {
+        const pending = await vault.pendingRules();
+        if (!pending) throw new HttpError(409, "No rule change is waiting.");
+        const left = pending.eta - Math.floor(Date.now() / 1000);
+        if (left > 0) throw new HttpError(409, `Still cooling off: ${formatDuration(left)} to go.`);
+        const r = await ownerAction(() => owner.applyRules("dashboard"));
+        return { ok: true, tx: r, message: "Applied. The vault enforces the new rules now." };
       },
     ],
   ];
@@ -403,6 +597,8 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
       throw new HttpError(404, "No such API route");
     } catch (e) {
       if (e instanceof HttpError) return send(res, e.status, e.body);
+      // A broken %-escape in the address (decodeURIComponent): the request is bad, not the server.
+      if (e instanceof URIError) return send(res, 400, { error: "That address is not valid." });
       if (!opts.quiet) console.error(`dashboard: ${friendlyError(e)}`);
       send(res, 502, { error: friendlyError(e) });
     }

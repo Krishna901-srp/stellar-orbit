@@ -10,6 +10,8 @@ Toolchain · CCTP both directions · vault with AP rules, 29/29 tests · deploye
 
 **Update, end of 20 Dec:** the 20–25 Dec MUST/SHOULD rows below are done and committed (`aa028d2` … `ef3e4d5`): contract 45/45, setup, demo 9/9 on testnet, rules CLI, `npm start` from a fresh clone, dashboard with all pages and the trick box, 62/62 offline tests. Remaining core: the dashboard redesign (new, below), the 26 Dec docs and the 27 Dec proof and video.
 
+**Update, 23 Dec:** every MUST row through 26 Dec is built, except fresh-clone test #2 on another machine. Beyond the plan, the dashboard can now change rules and suppliers (with a review step) and has "Ask Warden", a chat that uses the owner's own AI key. Contract 45/45, app 135/135, `npm run verify` 14/14. **Left:** fresh-clone test #2; on 27 Dec fresh proof, the 2-minute video and the market-fit post; on 28 Dec the public repo, the push and the submission. W1 (live email) is not started.
+
 ## Day by day
 
 | Day | Task | Tier | Hours | Depends on | Done when |

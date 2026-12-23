@@ -143,7 +143,8 @@ async function poll() {
       else if (fresh.some((r) => r.tone === "waiting")) react("thinking");
       else if (fresh.some((r) => r.tone === "paid" || r.tone === "base")) react("happy");
       const { page } = parseRoute();
-      if (page !== "trick") render();
+      // Don't redraw over a chat or a half-filled form; those pages refresh themselves after a change.
+      if (!["trick", "assistant", "settings"].includes(page) && !main.querySelector("[data-dirty]")) render();
     }
     lastSeq = seq;
   } catch (e) {

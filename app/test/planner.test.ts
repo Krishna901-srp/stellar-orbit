@@ -99,7 +99,8 @@ class FakeVault implements AgentVault {
 }
 
 const vars: Record<string, string> = { RUN: "7", ACME_STELLAR: ACME, ACME_EVM: ACME_EVM, ATTACKER };
-const fixtures = (JSON.parse(fs.readFileSync(path.join(ROOT, "fixtures/inbox.json"), "utf8")) as InboxMessage[]).map((m) => ({
+const fixtures = (JSON.parse(fs.readFileSync(path.join(ROOT, "fixtures/inbox.json"), "utf8")) as Omit<InboxMessage, "receivedAt">[]).map((m) => ({
+  receivedAt: "2026-12-20T09:00:00.000Z", // the demo stamps the time it hands each email over
   ...m,
   subject: m.subject.replace(/\{\{(\w+)\}\}/g, (_x, k: string) => vars[k] as string),
   body: m.body.replace(/\{\{(\w+)\}\}/g, (_x, k: string) => vars[k] as string),
