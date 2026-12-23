@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { InboxMessage } from "../src/agent/extract.ts";
+import { loadOrders } from "../src/agent/orders.ts";
 import { loadSuppliers } from "../src/agent/payees.ts";
 import { processMessage, type AgentVault, type PlannerCtx } from "../src/agent/planner.ts";
 import type { CctpConfig, CheckResult, Dest, PayeeEntry, Rules, Units } from "../src/agent/types.ts";
@@ -110,9 +111,11 @@ const fx = (id: string) => fixtures.find((m) => m.id === id) as InboxMessage;
 function setup() {
   const vault = new FakeVault();
   const db = new AuditDb(":memory:");
-  const ctx: PlannerCtx = { vault, db, suppliers: loadSuppliers(), proveRefusals: true };
+  const ctx: PlannerCtx = { vault, db, suppliers: loadSuppliers(), orders: loadOrders(7), proveRefusals: true };
   const run = (id: string) => processMessage(ctx, fx(id), { source: "fixture", runId: "R7" });
-  return { vault, db, run };
+  const send = (id: string, body: string) =>
+    processMessage(ctx, { id, from: "Acme Supplies <billing@acme-supplies.example>", subject: "Invoice", receivedAt: "2026-12-20T09:00:00.000Z", body: `${body}\nPay to (Stellar): ${ACME}` }, { source: "pasted", runId: null });
+  return { vault, db, run, send };
 }
 
 test("the demo inbox gives the expected decisions (rows 1–8, owner steps simulated)", async () => {
@@ -163,6 +166,44 @@ test("a successful payment blocks a second send even if the vault would allow it
   assert.equal(vault.calls.filter((c) => c.startsWith("pay")).length, 1);
 });
 
+test("an approved supplier is held when the invoice does not match a received order", async () => {
+  const { vault, db, send } = setup();
+  const cases: [string, RegExp][] = [
+    ["Invoice INV-1, amount due: 90 USDC", /names no purchase order/],
+    ["Invoice INV-2 on PO-999-R7, amount due: 90 USDC", /no purchase order PO-999-R7/],
+    ["Invoice INV-3 on PO-304-R7, amount due: 90 USDC", /not marked as received/],
+    ["Invoice INV-4 on PO-301-R7, amount due: 26 USDC", /is for 25 USDC\. This invoice asks for 26 USDC/],
+    ["Invoice INV-5 on PO-303-R7, amount due: 151 USDC", /is for 150 USDC/], // over the approval limit: held, not proposed
+  ];
+  for (const [i, [body, why]] of cases.entries()) {
+    const o = await send(`m${i}`, body);
+    assert.equal(o.status, "held", body);
+    assert.match(o.reason, why);
+    assert.ok(o.flags.some((f) => f.code === "ORDER_MISMATCH"));
+  }
+  assert.deepEqual(vault.calls, []); // nothing was sent
+  assert.equal((db.db.prepare("SELECT count(*) AS n FROM actions").get() as { n: number }).n, 0);
+});
+
+test("an order can be billed in parts, but never for more than its amount", async () => {
+  const { vault, send } = setup();
+  assert.equal((await send("a", "Invoice INV-1, our PO: PO-301-R7, amount due: 15 USDC")).status, "paid");
+  assert.equal((await send("b", "Invoice INV-2, purchase order no. 301-R7, amount due: 10 USDC")).status, "paid");
+  const o = await send("c", "Invoice INV-3, PO-301-R7, amount due: 1 USDC");
+  assert.equal(o.status, "held");
+  assert.match(o.reason, /25 USDC of it is already billed/);
+  assert.deepEqual(vault.calls, ["pay ACME/1", "pay ACME/2"]);
+});
+
+test("money waiting for approval counts against the order; rejecting it frees the order", async () => {
+  const { db, run, send } = setup();
+  const o = await run("03-acme-1003-big");
+  assert.equal(o.status, "waiting_approval");
+  assert.equal((await send("a", "Invoice INV-8, PO-303-R7, amount due: 50 USDC")).status, "held");
+  db.updateAction(o.actionId as number, { status: "rejected" });
+  assert.equal((await send("b", "Invoice INV-9, PO-303-R7, amount due: 50 USDC")).status, "paid");
+});
+
 test("if a refusal stops reproducing, nothing is sent", async () => {
   const { vault, run } = setup();
   vault.refusalWouldPass = true;
@@ -173,7 +214,7 @@ test("if a refusal stops reproducing, nothing is sent", async () => {
 
 test("refusals still work without on-chain proof (PROVE_REFUSALS off)", async () => {
   const vault = new FakeVault();
-  const ctx: PlannerCtx = { vault, db: new AuditDb(":memory:"), suppliers: loadSuppliers(), proveRefusals: false };
+  const ctx: PlannerCtx = { vault, db: new AuditDb(":memory:"), suppliers: loadSuppliers(), orders: loadOrders(7), proveRefusals: false };
   const o = await processMessage(ctx, fx("07-acme-1005-inflated"), { source: "fixture", runId: null });
   assert.deepEqual([o.status, o.check?.code, o.tx], ["refused", 5, null]);
   assert.deepEqual(vault.calls, []);

@@ -85,6 +85,8 @@ for each new message (fixture, pasted, or trick-to-inbox):
   amount = invoice amount (+ Circle max_fee on CCTP, rounded up to 10 units)   # supplier receives in full
   verdict = vault.check(dest, amount, key)         # the vault decides
   attempt = Ok → pay | #8 → propose | PAYEE_OF_OTHER_SUPPLIER → propose | other code → refused
+  orders: if attempt is pay or propose, match the invoice to a purchase order (agent/orders.ts, plain code):
+         order exists for this supplier, goods received, total billed <= order amount; else hold, send nothing
   guard: no new pay/propose while an earlier action for this key is signed|submitted|success|awaiting_approval
          (attempt-level key = sha256(vault|messageId|attemptNo); a refused attempt can be retried)
   refused + PROVE_REFUSALS=1 → refused.ts: borrow template footprint, rewrite auth args to this call,
@@ -128,7 +130,8 @@ CI: `contract` (cargo test) and `app` (typecheck + offline tests on a Node matri
 - **Fraudulent bank details** can't be paid the same day: new or changed payees wait (60 s in this demo, 24 h in real use), and the refusal persists until the owner presses Activate. The owner can cancel during the wait.
 - **The AI can't change the rules or the supplier list.** An email that says "ignore your rules" changes nothing on-chain; the leaked-key test proves the chain rejects it.
 - **A stolen AI key** can at worst pay known suppliers up to one day's limit for invoices not yet paid; the invoice-book cap and 1 USDC minimum stop it from locking the vault. The owner can replace the AI key at any time.
-- **Honest limits:** the owner key is one key on the server (a multisig account fixes that without code changes); if the owner is fooled *and* ignores the cooling-off, fraud gets paid; a fraudster who invents a new invoice number isn't stopped by the duplicate rule (the supplier list and cooling-off are the real stops); daily limit uses UTC days (up to 2× across midnight); the contract is unaudited; testnet only.
+- **The purchase-order check** (added 23 Dec) holds an approved supplier's invoice that matches no received order, or bills more than the order. It is app code, not a vault rule: a stolen AI key can skip it, and the vault's limits then apply. The orders are sample data.
+- **Honest limits:** the invoice reader is fixed rules standing in for a fooled AI, not a language model; the owner key is one key on the server (a multisig account fixes that without code changes); if the owner is fooled *and* ignores the cooling-off, fraud gets paid; a fraudster who invents a new invoice number isn't stopped by the duplicate rule (the supplier list and cooling-off are the real stops); daily limit uses UTC days (up to 2× across midnight); the contract is unaudited; testnet only.
 - **The dashboard** listens only on this computer, needs a session token for every action, and rejects requests from other web pages.
 
 ## 9. Frozen values (resolves every inconsistency the critic listed)

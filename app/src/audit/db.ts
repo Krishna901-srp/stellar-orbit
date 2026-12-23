@@ -89,6 +89,13 @@ CREATE TABLE IF NOT EXISTS chain_txs (
   UNIQUE (chain, tx_hash)
 );
 
+-- Money billed against a purchase order, one row per pay or propose action.
+CREATE TABLE IF NOT EXISTS order_uses (
+  action_id    INTEGER PRIMARY KEY REFERENCES actions(id),
+  order_key    TEXT NOT NULL,
+  amount_units TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS approvals (
   id         INTEGER PRIMARY KEY,
   action_id  INTEGER NOT NULL REFERENCES actions(id),
@@ -327,6 +334,21 @@ export class AuditDb {
       )
       .get(invoiceKey) as { id: number; role: string; status: ActionStatus } | undefined;
     return r ?? null;
+  }
+
+  billOrder(actionId: number, orderKey: string, owed: Units): void {
+    this.db.prepare("INSERT INTO order_uses (action_id, order_key, amount_units) VALUES (?, ?, ?)").run(actionId, orderKey, owed.toString());
+  }
+
+  /** Paid, waiting or uncertain money already billed on an order, not counting `exceptInvoice` (a retry of itself). */
+  billedOn(orderKey: string, exceptInvoice: string): Units {
+    const rows = this.db
+      .prepare(
+        `SELECT u.amount_units AS n FROM order_uses u JOIN actions a ON a.id = u.action_id
+         WHERE u.order_key = ? AND a.invoice_key IS NOT ? AND a.status NOT IN ('planned','failed','rejected')`,
+      )
+      .all(orderKey, exceptInvoice) as { n: string }[];
+    return rows.reduce((sum, r) => sum + BigInt(r.n), 0n);
   }
 
   attemptsFor(messageId: string): number {

@@ -12,6 +12,8 @@ Toolchain · CCTP both directions · vault with AP rules, 29/29 tests · deploye
 
 **Update, 23 Dec:** every MUST row through 26 Dec is built, except fresh-clone test #2 on another machine. Beyond the plan, the dashboard can now change rules and suppliers (with a review step) and has "Ask Warden", a chat that uses the owner's own AI key. Contract 45/45, app 135/135, `npm run verify` 14/14. **Left:** fresh-clone test #2; on 27 Dec fresh proof, the 2-minute video and the market-fit post; on 28 Dec the public repo, the push and the submission. W1 (live email) is not started.
 
+**Update, later on 23 Dec:** added a purchase-order check (`app/src/agent/orders.ts`, sample orders in `fixtures/orders.json`); app tests 139/139. The README now says plainly that the invoice reader is fixed rules, not a language model. The published run R6 predates the check, so the 27 Dec proof run will be the first on testnet with it. The explainer video still says "the AI reads" the invoice: fix its wording before sharing it.
+
 ## Day by day
 
 | Day | Task | Tier | Hours | Depends on | Done when |

@@ -7,6 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
+import { loadOrders } from "../agent/orders.ts";
 import { labelName, labelSlug, loadSuppliers, rememberSupplier } from "../agent/payees.ts";
 import { type AssistantCtx, cleanTurns, converse, MAX_TEXT, MAX_TURNS } from "../ai/assistant.ts";
 import { AiError, listModels, pickModel, providerById, PROVIDERS } from "../ai/providers.ts";
@@ -375,7 +376,8 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
         while (checkLog.length && now - (checkLog[0] as number) > 60_000) checkLog.shift();
         if (checkLog.length >= TRICK_CHECKS_PER_MINUTE) throw new HttpError(429, `That's ${TRICK_CHECKS_PER_MINUTE} checks this minute. Wait a moment and try again.`);
         checkLog.push(now);
-        return assess(vault, suppliers, from, text);
+        const orders = loadOrders(Math.max(1, readState(cfg.dataDir, cfg.networkPassphrase).demoRuns));
+        return assess({ vault, suppliers, orders, db }, from, text);
       },
     ],
     [

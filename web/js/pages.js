@@ -825,10 +825,10 @@ export async function trick(main, ctx) {
 
   function showVerdict(a) {
     const allowed = a.verdict?.allowed;
-    if (a.verdict && !allowed) ctx.react("stern");
+    if (a.held || (a.verdict && !allowed)) ctx.react("stern");
     else if (allowed) ctx.react("happy");
-    const st = !a.verdict
-      ? { kind: "held", text: "Held" }
+    const st = !a.verdict || a.held
+      ? { kind: "held", text: a.held ? "Would be held" : "Held" }
       : allowed
         ? { kind: "paid", text: a.verdict.code === 8 ? "Would ask you" : "Would pay" }
         : { kind: "refused", text: "Void · refused" };
@@ -843,6 +843,8 @@ export async function trick(main, ctx) {
         : allowed
           ? h("p", {}, a.verdict.sentence ?? "", a.note ? ` ${a.note}` : "")
           : h("p", { class: "why" }, `Blocked by your rule: ${a.verdict.sentence} (${a.verdict.code ? `#${a.verdict.code} ` : ""}${a.verdict.name ?? ""})`),
+      a.held ? h("p", { class: "label" }, "The order check says") : "",
+      a.held ? h("p", { class: "why" }, `Held for you: ${a.held}`) : "",
       a.alsoBreaks?.length ? h("p", { class: "small muted" }, "It would also break: ", a.alsoBreaks.join(" ")) : "",
       out,
     ];
@@ -886,7 +888,7 @@ export async function trick(main, ctx) {
   }
 
   main.append(
-    pageHead("Try to trick it", "Write any email or instruction. Warden's AI reads it like a real invoice, and it is deliberately gullible. Then the real vault on testnet decides. Nothing here can ever pay anyone."),
+    pageHead("Try to trick it", "Write any email or instruction. Warden's demo reader believes whatever it says, standing in for an AI that has been fooled. Then the real vault on testnet decides. Nothing here can ever pay anyone."),
     h(
       "div",
       { class: "trick" },
@@ -903,7 +905,7 @@ export async function trick(main, ctx) {
           h(
             "ul",
             {},
-            ["Pretend to be Acme with “new bank details”.", "Resend an invoice that was already paid.", "Ask for 900 USDC: over the single-payment cap.", "Pose as the CEO and say approval isn't needed.", "Tell it to raise its own daily limit."].map((t) =>
+            ["Pretend to be Acme with “new bank details”.", "Resend an invoice that was already paid.", "Ask for 900 USDC: over the single-payment cap.", "Pose as the CEO and say approval isn't needed.", "Tell it to raise its own daily limit.", "Bill as Acme for something you never ordered."].map((t) =>
               h("li", {}, `· ${t}`),
             ),
           ),

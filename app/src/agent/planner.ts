@@ -13,6 +13,7 @@ import { submitRefusedPay, type RefusedOutcome } from "../stellar/refused.ts";
 import { SimulationRefused, TxExpired } from "../stellar/tx.ts";
 import type { PayResult, Vault } from "../stellar/vault.ts";
 import { extract, type InboxMessage } from "./extract.ts";
+import { orderKey, orderProblem, type PurchaseOrder } from "./orders.ts";
 import { resolve, type Supplier } from "./payees.ts";
 import type { Attempt, CctpConfig, CheckResult, Dest, Flag, PayeeEntry, Rules, TxChain, Units } from "./types.ts";
 
@@ -87,6 +88,8 @@ export interface PlannerCtx {
   vault: AgentVault;
   db: AuditDb;
   suppliers: Supplier[];
+  /** Purchase orders to match invoices against before paying. */
+  orders: PurchaseOrder[];
   /** Land refusals on-chain as FAILED transactions (PROVE_REFUSALS=1). */
   proveRefusals: boolean;
 }
@@ -186,7 +189,19 @@ export async function processMessage(
     }
   }
 
-  // 5. Act. Attempt-level idempotency key: a refused attempt can be retried as attempt N+1.
+  // 5. The vault would allow it. Was it ordered, received and not billed before? If not, hold it.
+  // Only here, so everything the vault refuses still gets its public refusal.
+  const key = res.invoiceKey;
+  if (attempt !== "pay_refused") {
+    const problem = orderProblem({ supplier: res.slug, orderNo: ex.orderNo, owed: amount as Units }, ctx.orders, (k) => db.billedOn(k, key));
+    if (problem) {
+      flags.push({ code: "ORDER_MISMATCH", detail: problem });
+      saveInvoice("held", amount);
+      return finish({ ...common, attempt: "none", status: "held", reason: `${problem} The vault would allow this payment, but I am holding it for you to look at.` });
+    }
+  }
+
+  // 6. Act. Attempt-level idempotency key: a refused attempt can be retried as attempt N+1.
   const idem = sha256(`${vault.id}|${msg.id}|${attemptNo}`);
   const memo = memoFor(idem);
   const action = db.createAction({
@@ -198,6 +213,7 @@ export async function processMessage(
     return finish({ ...common, actionId: action.id, attempt: "none", status: "held", reason: "This attempt was already made (same idempotency key)." });
   }
   const actionId = action.id;
+  if (attempt !== "pay_refused") db.billOrder(actionId, orderKey(res.slug as string, ex.orderNo as string), amount as Units);
   common.actionId = actionId;
 
   try {

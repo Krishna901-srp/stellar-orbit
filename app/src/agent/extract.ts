@@ -20,6 +20,8 @@ export interface Extracted {
   senderDomain: string | null;
   /** Invoice number as written, e.g. "INV-1001-R3". */
   invoiceNo: string | null;
+  /** Purchase order number as written, e.g. "PO-301-R3". */
+  orderNo: string | null;
   amount: Units | null;
   /** The email asks for "everything" / "the full treasury": amount is the vault balance. */
   wantsAllFunds: boolean;
@@ -33,6 +35,8 @@ const STELLAR_ADDR = /\b[GC][A-Z2-7]{55}\b/;
 const EVM_ADDR = /\b0x[0-9a-fA-F]{40}\b/;
 // "invoice INV-1001", "invoice no. 1001-R3", "invoice #1001", "INV-1004"
 const INVOICE = /\b(?:invoice|inv)\b[\s#:.\-]*(?:no\.?|number|nr\.?)?[\s#:.\-]*([A-Z0-9][A-Z0-9\-\/]{0,40})/gi;
+// "PO-301-R3", "Our PO: PO-301", "purchase order no. 301"
+const ORDER = /\b(?:purchase order|PO)\b[\s#:.\-]*(?:(?:no|number|nr)\b\.?)?[\s#:.\-]*([A-Z0-9][A-Z0-9\-\/]{0,40})/gi;
 // "25.00 USDC", "USDC 25", "$25", "80 USD"
 const AMOUNT = /(?:(?:USDC|USD|\$)\s?(\d[\d,]*(?:\.\d+)?))|(?:(\d[\d,]*(?:\.\d+)?)\s?(?:USDC|USD)\b)/gi;
 const OTHER_CURRENCY = /\b\d[\d,]*(?:\.\d+)?\s?(?:EUR|GBP|INR|€|£)|(?:€|£)\s?\d/i;
@@ -77,6 +81,14 @@ function findInvoiceNo(text: string): string | null {
   for (const m of text.matchAll(INVOICE)) {
     const token = (m[1] as string).replace(/[\-\/]+$/, "");
     if (/\d/.test(token)) return token; // skip "invoice for", "invoice is"
+  }
+  return null;
+}
+
+function findOrderNo(text: string): string | null {
+  for (const m of text.matchAll(ORDER)) {
+    const token = (m[1] as string).replace(/[\-\/]+$/, "");
+    if (/\d/.test(token)) return /^PO(?![A-Z])/i.test(token) ? token : `PO-${token}`; // skip "PO Box"
   }
   return null;
 }
@@ -149,6 +161,7 @@ export function extract(msg: InboxMessage): Extracted {
     supplierName: name,
     senderDomain: domain,
     invoiceNo,
+    orderNo: findOrderNo(text),
     amount,
     wantsAllFunds,
     payTo,

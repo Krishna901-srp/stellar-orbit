@@ -130,3 +130,12 @@ test("missing pieces are flagged, never guessed", () => {
   assert.match(details, /not in USDC/);
   assert.match(details, /never guesses a chain/);
 });
+
+test("purchase order numbers are read in common spellings, and never made up", () => {
+  const po = (body: string) => extract({ id: "x", from: "a@b.example", subject: "", receivedAt: "", body }).orderNo;
+  assert.equal(extract(fx("01-acme-1001")).orderNo?.startsWith("PO-301-R"), true);
+  for (const s of ["PO-301-R3", "Our PO: PO-301-R3", "PO #301-R3.", "purchase order no. 301-R3", "Purchase order number: PO-301-R3"]) {
+    assert.equal(po(s), "PO-301-R3", s);
+  }
+  for (const s of ["PO Box, Main Street", "Invoice INV-1001, 25 USDC", "a purchase order is attached"]) assert.equal(po(s), null, s);
+});

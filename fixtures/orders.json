@@ -1,0 +1,7 @@
+[
+  { "po": "PO-301-R{{RUN}}", "supplier": "ACME", "what": "December office supplies", "amount": "25", "received": true },
+  { "po": "PO-302-R{{RUN}}", "supplier": "ACME", "what": "Courier service, December", "amount": "5", "received": true },
+  { "po": "PO-303-R{{RUN}}", "supplier": "ACME", "what": "Office printer and a year of toner", "amount": "150", "received": true },
+  { "po": "PO-304-R{{RUN}}", "supplier": "ACME", "what": "Standing desk", "amount": "90", "received": false },
+  { "po": "PO-305-R{{RUN}}", "supplier": "ACME", "what": "Annual furniture contract", "amount": "450", "received": true }
+]

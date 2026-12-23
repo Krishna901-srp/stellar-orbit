@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Keypair } from "@stellar/stellar-sdk";
 import type { InboxMessage } from "../app/src/agent/extract.ts";
+import { loadOrders } from "../app/src/agent/orders.ts";
 import { loadSuppliers } from "../app/src/agent/payees.ts";
 import { agentVault, processMessage, type Outcome, type PlannerCtx } from "../app/src/agent/planner.ts";
 import type { Dest } from "../app/src/agent/types.ts";
@@ -115,9 +116,9 @@ async function main(): Promise<void> {
   const vaultId = vault.id;
   const db = AuditDb.open(cfg.dataDir);
   const human = new Owner(vault, Keypair.fromSecret(cfg.secrets.human), db);
-  const ctx: PlannerCtx = { vault: agentVault(vault, agentKey), db, suppliers: loadSuppliers(undefined, path.join(cfg.dataDir, "suppliers.json")), proveRefusals: cfg.proveRefusals };
-
   const run = state.demoRuns + 1;
+  const ctx: PlannerCtx = { vault: agentVault(vault, agentKey), db, suppliers: loadSuppliers(undefined, path.join(cfg.dataDir, "suppliers.json")), orders: loadOrders(run), proveRefusals: cfg.proveRefusals };
+
   const runId = `R${run}`;
   const attacker: Dest = { kind: "stellar", address: state.accounts.attacker as string };
   const vars = {

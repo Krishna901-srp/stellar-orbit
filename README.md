@@ -4,10 +4,12 @@
 
 Business email compromise is one of the costliest frauds businesses report: a fake "our bank details changed" email, a resent invoice, an urgent message from the "CFO". An AI clerk that reads the inbox and pays invoices is fast, but anything that can fool the AI can now move money. Warden splits the job in two:
 
-- **The AI clerk** reads invoices, works out who to pay and how much, and asks the vault to pay.
+- **The AI clerk** reads invoices, works out who to pay and how much, and asks the vault to pay. In this version its invoice reader is a set of fixed rules, not a language model (see the note below).
 - **The vault contract** on Stellar holds the USDC and decides. It pays only approved suppliers, waits out a cooling-off period before paying a new or changed account, refuses an invoice number it has already paid, and enforces your per-payment cap, daily limit, minimum balance and approval threshold. The AI's key cannot change any of these rules.
 
 So even when the AI is fooled, the payment fails on-chain, and the failure is a public transaction anyone can look up.
+
+> **What is AI here, and what isn't.** The demo's invoice reader is plain code that believes any account an email gives it. It stands in for an AI that has been fooled, every time and on purpose, so the demo tests the vault and not the reader. A real language model is used only in **Ask Warden**, the dashboard chat, with your own API key. The refusals don't depend on either: the vault contract makes them. "The AI's key" below means the key this clerk signs with.
 
 Stellar testnet only. Test money only.
 
@@ -78,6 +80,16 @@ The rules, as the vault enforces them in the demo:
 
 A stricter change takes effect at once. A change with anything looser in it waits out the cooling-off as a whole, so a stolen owner session cannot quietly loosen them and pay at the same moment. You can read and change the rules in plain English with `npm run rules`.
 
+## The purchase-order check
+
+The vault knows who may be paid and how much. It cannot know whether you ordered anything, so an *approved* supplier could still bill for something you never bought. Before paying, Warden matches the invoice to a purchase order in plain code: the order must exist for that supplier, its goods must be marked as received, and everything billed against it must stay within its amount. If anything is off, Warden sends nothing and marks the invoice **Held** for you, with the reason.
+
+- It runs only on payments the vault would allow. Scams the vault refuses still get their public refusal.
+- It is a check in the app, not a vault rule, so someone holding the AI's key could skip it. The vault's limits still apply to them.
+- The orders are sample data in `fixtures/orders.json`; there is no link to an accounting system. To release a held invoice, correct the order or ask the supplier for a correct invoice.
+
+To see it, open **Try to trick it** and pick "Never ordered".
+
 ## The dashboard
 
 `npm run dashboard` opens a local page (127.0.0.1 only, with a private link) drawn as a pixel-art receipt printer, with Wardy the mole, Warden's clerk, sitting on top. Every invoice the AI handles prints out as a receipt with a rubber stamp: **PAID** (with the chain it landed on), **WAITING FOR YOU** or **REFUSED**, plus the rule that decided it and a link to each transaction on its own chain's explorer. The printer's screen shows the vault as the chain sees it: balance, today's spending against the daily limit, the per-invoice cap and the reserve.
@@ -124,19 +136,19 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 ## Repository
 
 - `contracts/vault/`: the Soroban vault contract (Rust), its 45 tests, and the prebuilt `warden_vault.wasm` with its sha256.
-- `app/src/agent/`: the AI clerk: invoice reader, payee matching, decision planner.
+- `app/src/agent/`: the AI clerk: invoice reader, payee matching, purchase-order check, decision planner.
 - `app/src/stellar/`: vault client, transaction sending, refusal reading.
 - `app/src/cctp/`: the chain list, Circle attestation tracking and destination-chain mint checks.
 - `app/src/audit/`: the audit log (SQLite, hash-chained so edits are detected).
 - `app/src/web/`, `web/`: the dashboard.
 - `scripts/`: `setup`, `demo`, `start`, `rules`, `proof`, `verify`, `renew`, `chains`.
-- `fixtures/`: the demo inbox (`inbox.json`), suppliers and rules.
+- `fixtures/`: the demo inbox (`inbox.json`), suppliers, sample purchase orders and rules.
 - `proof/`, `docs/PROOF.md`: the published demo run and its saved raw records.
 - `docs/`: research, architecture and decisions.
 
 ## Tests
 
-    npm test               # 74 app tests, offline
+    npm test               # 139 app tests, offline
     npm run typecheck
     npm run test:contract  # 45 contract tests (needs Rust)
 
@@ -145,6 +157,7 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 - Testnet only. Test USDC comes from swapping Friendbot XLM on the testnet DEX.
 - In the demo one machine holds both the AI's key and the owner's key, so the dashboard can sign approvals. In real use the owner key belongs in the owner's own wallet. The vault still enforces the split: the AI's key cannot approve, add suppliers or change rules.
 - The invoice reader is rule-based and built for the demo's email formats. Free-form emails would need a language model in front of it; the vault's protection does not depend on the reader.
+- Purchase orders are sample data, and the order check runs in the app, not in the vault.
 - "Bank details changed" is spotted by the app (same supplier, new account). The contract only knows accounts, which is why a new account always waits out the cooling-off.
 - Paid invoice numbers are kept in the contract's own storage, capped at 400. Enough for a demo; production would store them per invoice.
 - A refused payment's error number is in the transaction's diagnostic events, which public Stellar RPC keeps for about 7 days. `npm run proof` saves the raw records in `proof/`, and `npm run verify` falls back to them.
