@@ -268,7 +268,29 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
         return d;
       },
     ],
-    ["GET", /^\/api\/approvals$/, async () => ({ pending: pendingApprovals(db), history: decidedApprovals(db) })],
+    [
+      "GET",
+      /^\/api\/approvals$/,
+      async () => {
+        const waiting = pendingApprovals(db);
+        // Name the supplier as the VAULT knows the account. The email's own name is only a claim.
+        const active = waiting.length ? await vault.allowlist() : [];
+        const pending = waiting.map(({ dest, ...p }) => {
+          const hit = dest ? active.find((a) => destKey(a.dest) === destKey(dest)) : undefined;
+          return { ...p, supplier: hit ? labelName(hit.label) : null, payTo: dest ? address(dest) : null, payToUrl: dest ? addressUrl(dest) : null };
+        });
+        return { pending, history: decidedApprovals(db) };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/vault\/(pause|resume)$/,
+      async (m) => {
+        const stop = m[1] === "pause";
+        const r = await ownerAction(() => owner.setPaused(stop, "dashboard"));
+        return { ok: true, tx: r, message: stop ? "Stopped. The vault refuses every payment until you allow them again." : "Payments are allowed again, within your rules." };
+      },
+    ],
     [
       "POST",
       /^\/api\/approvals\/(\d{1,12})\/(approve|reject)$/,
@@ -305,6 +327,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
           rules: rulesWire(rules),
           pending: pending ? { lines: renderRules(pending.rules, timelock).map((l) => l.text), eta: pending.eta } : null,
           timelockSecs: timelock,
+          paused,
           fields: FIELD_ORDER.map((f) => ({ id: f, ...RULE_FIELDS[f], value: fromUnits(rules[f]) })),
           serverTime: Math.floor(Date.now() / 1000),
           vault: { id: vault.id, url: `https://stellar.expert/explorer/testnet/contract/${vault.id}` },
@@ -356,6 +379,15 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
       },
     ],
     ["GET", /^\/api\/audit\/verify$/, async () => db.verifyChain()],
+    ["GET", /^\/api\/audit\/anchor$/, async () => ({ ...(await owner.checkAnchor()), accountUrl: `https://stellar.expert/explorer/testnet/account/${owner.address}` })],
+    [
+      "POST",
+      /^\/api\/audit\/anchor$/,
+      async () => {
+        const r = await owner.anchorLog("dashboard");
+        return { ok: true, tx: r, message: `Entry ${r.seq}'s hash is on Stellar now. Rewriting anything up to it will show.` };
+      },
+    ],
     [
       "GET",
       /^\/api\/trick\/presets$/,

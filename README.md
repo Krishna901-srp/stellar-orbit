@@ -90,6 +90,12 @@ The vault knows who may be paid and how much. It cannot know whether you ordered
 
 To see it, open **Try to trick it** and pick "Never ordered".
 
+## If something goes wrong
+
+- **Stop everything:** "Emergency stop" on the **Rules** page makes the vault refuse every payment at once, including ones waiting for approval. Only the owner's key can do it, or undo it.
+- **Replace a leaked AI key:** `npm run rotate-key` makes a new key, tells the vault to accept only that one, and saves it in `.env`. The old key stops working at once. If it is interrupted, run it again and it finishes the job.
+- **Catch a rewritten audit log:** the hash chain shows edits, but someone with the file could rewrite all of it and recompute every hash. "Put its hash on Stellar" on the **Book** page stores the latest hash on the owner's Stellar account, and "Check the book" compares the two.
+
 ## The dashboard
 
 `npm run dashboard` opens a local page (127.0.0.1 only, with a private link) drawn as a pixel-art receipt printer, with Wardy the mole, Warden's clerk, sitting on top. Every invoice the AI handles prints out as a receipt with a rubber stamp: **PAID** (with the chain it landed on), **WAITING FOR YOU** or **REFUSED**, plus the rule that decided it and a link to each transaction on its own chain's explorer. The printer's screen shows the vault as the chain sees it: balance, today's spending against the daily limit, the per-invoice cap and the reserve.
@@ -98,7 +104,7 @@ To see it, open **Try to trick it** and pick "Never ordered".
 
 A sidebar down the left reaches every page, grouped as Daily work (Printer, Approvals, Suppliers, Ask Warden), Records (Book, Files, Rules), Test it (Try to trick it) and Setup (Settings), with the current page marked in green and a badge on Approvals when something is waiting. The menu button at the top left folds it to a strip of icons, and remembers that choice; on a phone the sidebar opens as a drawer instead.
 
-The other pages: **Approvals** (stamp SIGN or VOID), **Suppliers** (index cards, with a live cooling-off countdown for new or changed bank details), **Book** (the hash-chained audit log; "Check the book" ticks every entry), **Rules** (read from the contract), **Files** (a printable payment report, a payments spreadsheet, the supplier list, the audit log, and a proof file for any receipt, all built from Warden's own records) and **Try to trick it**: write your own scam email, the AI believes it, the vault refuses, and one click records the refusal on testnet as a public FAILED transaction. You change rules and suppliers right on their pages: the **Rules** page has a form filled in with today's limits, and **Suppliers** has an "Add a supplier" form (name, chain, address). Every change first shows a review card (what changes, from what to what, when it takes effect, and any warning) and nothing is signed until you press Confirm; anything that loosens a rule or adds an account needs a second click and waits out the cooling-off.
+The other pages: **Approvals** (stamp SIGN or VOID; shows the supplier as the vault knows it, the full account and any warnings, and keeps the name the email gives itself separate), **Suppliers** (index cards, with a live cooling-off countdown for new or changed bank details), **Book** (the hash-chained audit log; "Check the book" ticks every entry), **Rules** (read from the contract), **Files** (a printable payment report, a payments spreadsheet, the supplier list, the audit log, and a proof file for any receipt, all built from Warden's own records) and **Try to trick it**: write your own scam email, the AI believes it, the vault refuses, and one click records the refusal on testnet as a public FAILED transaction. You change rules and suppliers right on their pages: the **Rules** page has a form filled in with today's limits, and **Suppliers** has an "Add a supplier" form (name, chain, address). Every change first shows a review card (what changes, from what to what, when it takes effect, and any warning) and nothing is signed until you press Confirm; anything that loosens a rule or adds an account needs a second click and waits out the cooling-off.
 
 **Ask Warden** does the same by chat. Bring your own AI key: in **Settings**, pick Anthropic (Claude), OpenAI, Google Gemini, DeepSeek, Mistral, xAI, Groq or OpenRouter, paste the key, and Warden tests it and picks a model. Warden asks back whenever something is unclear (an amount you didn't give, "per week" when the vault counts per day, an 0x address without its chain), only drafts changes using amounts and addresses you typed yourself, and every draft goes through the same review card. The AI can't pay, approve, withdraw or skip the cooling-off, and the vault contract enforces the rules whatever it says. The key stays in `data/ai.json` (owner-only, never sent back to the browser).
 
@@ -141,14 +147,14 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 - `app/src/cctp/`: the chain list, Circle attestation tracking and destination-chain mint checks.
 - `app/src/audit/`: the audit log (SQLite, hash-chained so edits are detected).
 - `app/src/web/`, `web/`: the dashboard.
-- `scripts/`: `setup`, `demo`, `start`, `rules`, `proof`, `verify`, `renew`, `chains`.
+- `scripts/`: `setup`, `demo`, `start`, `rules`, `proof`, `verify`, `renew`, `rotate-key`, `chains`.
 - `fixtures/`: the demo inbox (`inbox.json`), suppliers, sample purchase orders and rules.
 - `proof/`, `docs/PROOF.md`: the published demo run and its saved raw records.
 - `docs/`: research, architecture and decisions.
 
 ## Tests
 
-    npm test               # 139 app tests, offline
+    npm test               # 147 app tests, offline
     npm run typecheck
     npm run test:contract  # 45 contract tests (needs Rust)
 
@@ -157,6 +163,7 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 - Testnet only. Test USDC comes from swapping Friendbot XLM on the testnet DEX.
 - In the demo one machine holds both the AI's key and the owner's key, so the dashboard can sign approvals. In real use the owner key belongs in the owner's own wallet. The vault still enforces the split: the AI's key cannot approve, add suppliers or change rules.
 - The invoice reader is rule-based and built for the demo's email formats. Free-form emails would need a language model in front of it; the vault's protection does not depend on the reader.
+- The hash on Stellar covers the audit log up to the last time the owner pressed the button; later entries rely on the hash chain alone. It also can't help if the owner's key itself is stolen.
 - Purchase orders are sample data, and the order check runs in the app, not in the vault.
 - "Bank details changed" is spotted by the app (same supplier, new account). The contract only knows accounts, which is why a new account always waits out the cooling-off.
 - Paid invoice numbers are kept in the contract's own storage, capped at 400. Enough for a demo; production would store them per invoice.

@@ -41,6 +41,7 @@ Takes about 5 minutes the first time. Run it again and it reuses the vault, so o
     npm run dashboard        # the dashboard, at the link it prints (127.0.0.1:4402 by default)
     npm run proof            # turn the latest correct demo run into proof/latest.json and docs/PROOF.md
     npm run renew            # keep the vault's storage alive on testnet for 60 days (safe to repeat)
+    npm run rotate-key       # replace the AI's key if it may have leaked (asks first; sends one owner transaction)
     npm run chains           # optional: pay the demo supplier 1 USDC on each of the 7 cross-chain destinations (about 3 minutes)
 
 The vault allows 500 USDC a day and a demo run spends about 180. When today's allowance is used up, `npm run demo` says so and deploys a fresh vault first (about 2 minutes more).

@@ -230,7 +230,7 @@ export async function overview(main, ctx, all = false) {
   if (s.waiting) needs.push(h("li", {}, stamp("waiting", "Waiting"), " ", h("a", { href: "#/approvals" }, `${s.waiting} payment${s.waiting > 1 ? "s" : ""} need your OK`)));
   if (s.coolingOff) needs.push(h("li", {}, stamp("cooling", "Cooling off"), " ", h("a", { href: "#/suppliers" }, `${s.coolingOff} new supplier account${s.coolingOff > 1 ? "s" : ""}`)));
   if (s.pendingRules) needs.push(h("li", {}, stamp("cooling", "Rules"), " ", h("a", { href: "#/rules" }, "a looser rule change is waiting")));
-  if (s.paused) needs.push(h("li", {}, stamp("refused", "Paused"), " Nothing can be paid."));
+  if (s.paused) needs.push(h("li", {}, stamp("refused", "Stopped"), " ", h("a", { href: "#/rules" }, "all payments are stopped")));
 
   main.append(
     pageHead(
@@ -449,8 +449,20 @@ export async function approvals(main, ctx) {
     const sign = stampButton("sign", "SIGN");
     const voidB = stampButton("void", "VOID");
     const paper = receipt(
-      { ...p, id: p.invoiceId, invoiceNo: p.invoiceKey, stamp: { kind: "waiting", text: "Waiting for you" }, note: p.reason, txs: p.proposeTx ? [p.proposeTx] : [] },
-      { tag: "article" },
+      { ...p, supplier: p.supplier ?? "Not on your list", id: p.invoiceId, invoiceNo: p.invoiceKey, stamp: { kind: "waiting", text: "Waiting for you" }, note: p.reason, txs: p.proposeTx ? [p.proposeTx] : [] },
+      {
+        tag: "article",
+        extra: [
+          h("p", { class: "label" }, "Pays this account"),
+          h("p", { class: "mono wrap" }, p.payToUrl ? ext(p.payToUrl, `${p.payTo} ↗`) : (p.payTo ?? "unknown")),
+          p.supplier ? "" : h("p", { class: "why" }, "This account is not on your supplier list, so the vault will refuse it."),
+          h("p", { class: "label" }, "The email says it is from"),
+          h("p", { class: "wrap" }, p.sender ?? p.claimedName),
+          p.warnings.length ? h("p", { class: "label" }, "Warnings") : "",
+          p.warnings.map((w) => h("p", { class: "flags" }, `⚑ ${w.detail}`)),
+          h("p", {}, h("a", { href: `#/inbox/${encodeURIComponent(p.invoiceId)}` }, "Read the email")),
+        ],
+      },
     );
     const land = (kind, text) => {
       const st = paper.querySelector(".r-stamp");
@@ -674,6 +686,33 @@ export async function rules(main, ctx) {
     );
   }
 
+  // Emergency stop: the owner's kill switch in the contract.
+  const stopOut = h("div", { "aria-live": "polite" });
+  const stop = h("button", { class: r.paused ? "btn go" : "btn bad", type: "button" }, h("span", { class: "lbl" }, r.paused ? "Allow payments again" : "Stop all payments"));
+  confirmButton(stop, r.paused ? "Sure? Allow them" : "Sure? Stop them", (b) =>
+    busy(b, "SIGNING…", async () => {
+      clear(stopOut);
+      try {
+        const res = await post(`/api/vault/${r.paused ? "resume" : "pause"}`);
+        ctx.toast(res.message);
+        stopOut.append(h("div", { class: "callout good", role: "status" }, h("strong", {}, res.message), ext(res.tx.url, "See the transaction ↗")));
+        setTimeout(() => ctx.refresh(), 2500);
+      } catch (e) {
+        stopOut.append(errorBox(e));
+      }
+    }),
+  );
+  main.append(
+    h(
+      "section",
+      { class: "box", "aria-labelledby": "stop-h" },
+      h("h3", { id: "stop-h" }, r.paused ? "All payments are stopped" : "Emergency stop"),
+      h("p", {}, r.paused ? "The vault refuses every payment, even ones you approve. Your rules and suppliers are unchanged." : "Something wrong? This makes the vault refuse every payment at once, even ones waiting for your approval. Only your key can do it, and you can undo it here."),
+      h("div", { class: "row section" }, stop, h("span", { class: "small muted" }, "Press twice. Sends a testnet transaction.")),
+      stopOut,
+    ),
+  );
+
   // The edit form: today's values filled in. Only the boxes you change are changed.
   const inputs = (r.fields ?? []).map((f) => ({ f, el: h("input", { type: "text", inputmode: "decimal", id: `rule-${f.id}`, name: f.id, value: f.value, autocomplete: "off", "aria-describedby": `rule-${f.id}-help` }) }));
   const go = h("button", { class: "btn", type: "submit" }, h("span", { class: "lbl" }, "Review the change"));
@@ -710,7 +749,7 @@ export async function rules(main, ctx) {
 }
 
 // ------------------------------------------------------------------ book (audit trail)
-export async function audit(main) {
+export async function audit(main, ctx) {
   const { items } = await get("/api/audit");
   clear(main);
   const result = h("div", { "aria-live": "polite" });
@@ -738,13 +777,37 @@ export async function audit(main) {
             ? h("div", { class: "verdict" }, `Intact: all ${v.entries} entries chain together. Head ${short(v.head, 10, 6)}`)
             : h("div", { class: "verdict bad" }, `Broken at entry #${v.brokenAt}. Someone changed the log file.`),
         );
+        // The chain only proves the file agrees with itself. Compare it with the hash on Stellar.
+        const a = await get("/api/audit/anchor");
+        const where = ext(a.accountUrl, "your account ↗");
+        result.append(
+          a.status === "none"
+            ? h("p", { class: "lede" }, "No hash on Stellar yet, so someone who rewrote the whole file would not be caught. Press “Put its hash on Stellar”.")
+            : a.status === "match"
+              ? h("div", { class: "verdict" }, `Matches Stellar: entry #${a.anchor.seq} has the hash stored on `, where)
+              : h("div", { class: "verdict bad" }, a.status === "shortened" ? `Entries are missing: Stellar has a hash for entry #${a.anchor.seq}, on ` : `Rewritten: entry #${a.anchor.seq} does not have the hash stored on `, where),
+        );
       } catch (e) {
         result.append(errorBox(e));
       }
     }),
   );
 
-  main.append(pageHead("Book", "Every decision, newest first. Each entry carries the hash of the one before it, so editing history breaks the chain.", verify), result);
+  const pin = h("button", { class: "btn quiet", type: "button", disabled: !items.length }, h("span", { class: "lbl" }, "Put its hash on Stellar"));
+  confirmButton(pin, "Sure? Sign it", (b) =>
+    busy(b, "SIGNING…", async () => {
+      clear(result);
+      try {
+        const r = await post("/api/audit/anchor");
+        ctx.toast(r.message);
+        result.append(h("div", { class: "callout good", role: "status" }, h("strong", {}, r.message), ext(r.tx.url, "See the transaction ↗")));
+      } catch (e) {
+        result.append(errorBox(e));
+      }
+    }),
+  );
+
+  main.append(pageHead("Book", "Every decision, newest first. Each entry carries the hash of the one before it, so editing history breaks the chain. Putting the latest hash on Stellar means even a complete rewrite shows.", verify, pin), result);
   const book = h("div", { class: "book" });
   for (const r of items) {
     const [k, t] = TONE_STAMP[r.tone] ?? TONE_STAMP.held;

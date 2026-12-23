@@ -14,6 +14,8 @@ Toolchain · CCTP both directions · vault with AP rules, 29/29 tests · deploye
 
 **Update, later on 23 Dec:** added a purchase-order check (`app/src/agent/orders.ts`, sample orders in `fixtures/orders.json`); app tests 139/139. The README now says plainly that the invoice reader is fixed rules, not a language model. The published run R6 predates the check, so the 27 Dec proof run will be the first on testnet with it. The explainer video still says "the AI reads" the invoice: fix its wording before sharing it.
 
+**Security pass, 23 Dec:** emergency stop, `npm run rotate-key`, audit-log hash on Stellar, clearer approvals, axios 1.23.0 (closes the `npm audit` alert), CI actions pinned to exact commits. App tests 147/147. The owner calls were simulated against the live vault but not sent: press each once in the practice run before 27 Dec.
+
 ## Day by day
 
 | Day | Task | Tier | Hours | Depends on | Done when |

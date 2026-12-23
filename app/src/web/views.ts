@@ -3,7 +3,7 @@
 import type { AuditDb } from "../audit/db.ts";
 import { explorerUrl } from "../audit/db.ts";
 import { chainById } from "../cctp/chains.ts";
-import type { TxChain } from "../agent/types.ts";
+import type { Dest, TxChain } from "../agent/types.ts";
 import { fromUnits } from "../stellar/codec.ts";
 
 export interface TxView {
@@ -166,9 +166,9 @@ export function invoiceDetail(db: AuditDb, id: string) {
 export function pendingApprovals(db: AuditDb) {
   const rows = db.db
     .prepare(
-      `SELECT a.id AS action_id, a.proposal_id, a.amount_units, a.reason, a.created_at, a.invoice_key,
-              i.id AS invoice_id, i.supplier_name, i.chain, i.due_date
-         FROM actions a JOIN invoices i ON i.id = a.invoice_id
+      `SELECT a.id AS action_id, a.proposal_id, a.amount_units, a.reason, a.created_at, a.invoice_key, a.dest_json,
+              i.id AS invoice_id, i.supplier_name, i.chain, i.due_date, i.flags_json, m.sender
+         FROM actions a JOIN invoices i ON i.id = a.invoice_id JOIN messages m ON m.id = i.message_id
         WHERE a.role = 'propose' AND a.status = 'awaiting_approval' ORDER BY a.id`,
     )
     .all() as Array<Record<string, string | number | null>>;
@@ -179,7 +179,11 @@ export function pendingApprovals(db: AuditDb) {
       proposalId: r.proposal_id,
       invoiceId: r.invoice_id,
       invoiceKey: r.invoice_key,
-      supplier: r.supplier_name,
+      /** Written by whoever sent the email: never the only name shown to the owner. */
+      claimedName: r.supplier_name,
+      sender: r.sender,
+      dest: r.dest_json ? (JSON.parse(r.dest_json as string) as Dest) : null,
+      warnings: JSON.parse(r.flags_json as string) as { code: string; detail: string }[],
       chain: r.chain,
       chainName: chainLabel(r.chain as string | null),
       dueDate: r.due_date,
@@ -248,6 +252,14 @@ function summarise(kind: string, d: Record<string, unknown>): { actor: string; t
       return { actor: "you", text: Number(d.eta) ? "Loosened the rules (waiting out the cooling-off)" : "Tightened the rules (in effect now)", tone: "waiting" };
     case "rules_applied":
       return { actor: "you", text: "Applied the queued rules", tone: "paid" };
+    case "vault_paused":
+      return d.ok === false ? { actor: "you", text: "Tried to stop all payments; the transaction failed", tone: "refused" } : { actor: "you", text: "Emergency stop: all payments stopped", tone: "refused" };
+    case "vault_resumed":
+      return d.ok === false ? { actor: "you", text: "Tried to allow payments again; the transaction failed", tone: "refused" } : { actor: "you", text: "Allowed payments again", tone: "paid" };
+    case "agent_replaced":
+      return d.ok === false ? { actor: "you", text: "Tried to replace the AI's key; the transaction failed", tone: "refused" } : { actor: "you", text: "Replaced the AI's key; the old one no longer works", tone: "paid" };
+    case "log_anchored":
+      return { actor: "you", text: `Put entry ${s("seq")}'s hash on Stellar`, tone: "paid" };
     case "cctp_forwarded":
       return { actor: "circle", text: `Minted on ${chainById(s("chain"))?.name ?? "Base Sepolia"} after ${s("seconds")} s`, tone: "base" };
     case "redteam_set_rules":

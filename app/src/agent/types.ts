@@ -50,6 +50,8 @@ export type TxRole =
   | "remove_allow"
   | "set_rules"
   | "apply_rules"
+  | "set_paused"
+  | "set_agent"
   | "cctp_mint"
   | "setup";
 

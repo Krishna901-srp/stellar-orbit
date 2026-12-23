@@ -60,3 +60,23 @@ export function appendEnv(values: Record<string, string>, file = ENV_PATH): stri
   fs.chmodSync(file, 0o600);
   return add.map(([k]) => k);
 }
+
+/** One value from a .env file; null when it is missing or empty. */
+export function readEnvValue(key: string, file = ENV_PATH): string | null {
+  if (!fs.existsSync(file)) return null;
+  return new RegExp(`^${key}=(.*)$`, "m").exec(fs.readFileSync(file, "utf8"))?.[1]?.trim().replace(/^(["'])(.*)\1$/, "$2") || null;
+}
+
+/** Replace, add or (null) remove one value in a .env file. Atomic, mode 600; every other line is kept. */
+export function setEnvValue(key: string, value: string | null, file = ENV_PATH): void {
+  const lines = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n") : [];
+  const at = lines.findIndex((l) => l.startsWith(`${key}=`));
+  const kept = lines.filter((l) => !l.startsWith(`${key}=`));
+  if (value !== null) {
+    if (at >= 0) kept.splice(at, 0, `${key}=${value}`);
+    else kept.splice(kept.at(-1) === "" ? -1 : kept.length, 0, `${key}=${value}`);
+  }
+  fs.writeFileSync(`${file}.tmp`, kept.join("\n"), { mode: 0o600 });
+  fs.chmodSync(`${file}.tmp`, 0o600);
+  fs.renameSync(`${file}.tmp`, file);
+}

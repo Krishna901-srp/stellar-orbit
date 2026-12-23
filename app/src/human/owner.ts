@@ -1,11 +1,12 @@
 // Owner (human) actions, signed with the human's key. Only this module gets
 // that key; app/src/agent/ must never import it (a test checks this).
 import crypto from "node:crypto";
-import type { Keypair } from "@stellar/stellar-sdk";
+import { type Keypair, Operation } from "@stellar/stellar-sdk";
 import type { Dest, Rules } from "../agent/types.ts";
 import { AuditDb, explorerUrl, sha256 } from "../audit/db.ts";
 import { destKey, destText, fromUnits } from "../stellar/codec.ts";
 import type { Vault } from "../stellar/vault.ts";
+import { ANCHOR_NAME, type Anchor, type AnchorStatus, compareAnchor, encodeAnchor, readAnchor } from "./anchor.ts";
 
 export type Channel = "dashboard" | "cli" | "demo-script";
 
@@ -30,7 +31,7 @@ export class Owner {
     return this.key.publicKey();
   }
 
-  private action(role: "approve" | "reject" | "queue_allow" | "remove_allow" | "apply_allow" | "set_rules" | "apply_rules", channel: Channel, extra: { invoiceId?: string | null; dest?: Dest; reason: string }) {
+  private action(role: "approve" | "reject" | "queue_allow" | "remove_allow" | "apply_allow" | "set_rules" | "apply_rules" | "set_paused" | "set_agent", channel: Channel, extra: { invoiceId?: string | null; dest?: Dest; reason: string }) {
     return this.db.createAction({
       invoiceId: extra.invoiceId ?? null,
       idempotencyKey: sha256(`${this.vault.id}|owner|${role}|${crypto.randomUUID()}`),
@@ -156,5 +157,46 @@ export class Owner {
     this.record(id, "apply_rules", tx.hash, tx.status === "SUCCESS", tx.ledger);
     this.db.audit("rules_applied", { channel, tx: tx.hash }, null, id);
     return { hash: tx.hash, url: explorerUrl("stellar-testnet", tx.hash) };
+  }
+
+  /** Emergency stop: no payment, proposal or approval goes through until the owner resumes. Immediate. */
+  async setPaused(paused: boolean, channel: Channel): Promise<OwnerResult> {
+    const id = this.action("set_paused", channel, { reason: paused ? "Owner stops all payments." : "Owner allows payments again." });
+    const tx = await this.vault.setPaused(this.key, paused);
+    const ok = tx.status === "SUCCESS";
+    this.record(id, "set_paused", tx.hash, ok, tx.ledger);
+    this.db.audit(paused ? "vault_paused" : "vault_resumed", { channel, tx: tx.hash, ok }, null, id);
+    if (!ok) throw new Error(`The transaction failed, so payments are ${paused ? "NOT stopped" : "still stopped"}. Try again.`);
+    return { hash: tx.hash, url: explorerUrl("stellar-testnet", tx.hash) };
+  }
+
+  /** Replace the AI's key: the vault refuses the old one at once. */
+  async replaceAgent(address: string, channel: Channel): Promise<OwnerResult> {
+    const id = this.action("set_agent", channel, { reason: `Owner replaces the AI's key with ${address}.` });
+    const tx = await this.vault.setAgent(this.key, address);
+    const ok = tx.status === "SUCCESS";
+    this.record(id, "set_agent", tx.hash, ok, tx.ledger);
+    this.db.audit("agent_replaced", { agent: address, channel, tx: tx.hash, ok }, null, id);
+    if (!ok) throw new Error("The transaction failed, so the old AI key still works. Try again.");
+    return { hash: tx.hash, url: explorerUrl("stellar-testnet", tx.hash) };
+  }
+
+  /** What Stellar says the log should contain, and whether it still does. */
+  async checkAnchor(): Promise<{ anchor: Anchor | null; status: AnchorStatus }> {
+    const anchor = await readAnchor(this.vault.client, this.address);
+    return { anchor, status: compareAnchor(this.db, anchor) };
+  }
+
+  /** Put the log's latest hash on the owner's Stellar account. Never over an anchor the log contradicts. */
+  async anchorLog(channel: Channel): Promise<OwnerResult & { seq: number }> {
+    const { status } = await this.checkAnchor();
+    const v = this.db.verifyChain();
+    if (!v.ok) throw new Error(`The log is broken at entry ${v.brokenAt}, so it was not anchored.`);
+    if (!v.head) throw new Error("The log is empty; there is nothing to anchor yet.");
+    if (status === "rewritten" || status === "shortened") throw new Error("This log does not match the hash already on Stellar, so it was not anchored. Keep the file and find out who changed it.");
+    const value = encodeAnchor({ seq: v.entries, hash: v.head });
+    const hash = await this.vault.client.classic(this.key, [Operation.manageData({ name: ANCHOR_NAME, value })]);
+    this.db.audit("log_anchored", { seq: v.entries, head: v.head, channel, tx: hash });
+    return { hash, url: explorerUrl("stellar-testnet", hash), seq: v.entries };
   }
 }

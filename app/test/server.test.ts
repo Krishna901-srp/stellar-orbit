@@ -170,3 +170,11 @@ test("confirming an unknown or reused review does nothing", async () => {
   assert.equal((await json("/api/changes/AAAAAAAAAAAA/confirm", {})).status, 410);
   assert.ok([404, 405].includes((await json("/api/changes/../../x/confirm", {})).status));
 });
+
+test("emergency stop and anchoring need the token and a JSON POST", async () => {
+  for (const p of ["/api/vault/pause", "/api/vault/resume", "/api/audit/anchor"]) {
+    assert.equal((await req(p, { method: "POST", token: null, type: "application/json", body: "{}" })).status, 401, p);
+    assert.equal((await req(p, { method: "POST", type: "text/plain", body: "{}" })).status, 415, p);
+  }
+  assert.equal((await req("/api/vault/pause")).status, 404); // a plain link can't trigger it
+});
