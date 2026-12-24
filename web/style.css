@@ -262,6 +262,24 @@ a.receipt:focus-visible { outline-offset: -8px; }
 .steps > li { counter-increment: s; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; padding: 8px 0; }
 .steps > li + li { border-top: 4px dotted var(--paper-dark); }
 .steps > li::before { content: counter(s); font-family: var(--head); font-size: 16px; background: var(--ink); color: var(--paper); width: 28px; height: 28px; display: grid; place-items: center; }
+.checks ol { list-style: none; margin: 4px 0 8px; padding: 0; }
+.checks li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 3px 8px; }
+.checks li + li { border-top: 2px dotted var(--paper-dark); }
+.checks .mark { font-family: var(--head); text-align: center; }
+.checks .said { font-size: 20px; }
+.c-pass .mark, .c-pass .said { color: var(--paid); }
+.c-fail { background: #F7DCD6; color: #6E1E17; }
+.c-ask .mark, .c-ask .said { color: var(--wait-text); }
+.c-skipped { color: var(--ink-soft); }
+.checks.running li { animation: tick-in 0.12s steps(1) backwards; }
+.checks.running li:nth-child(1) { animation-delay: 0.9s; }
+.checks.running li:nth-child(2) { animation-delay: 1.05s; }
+.checks.running li:nth-child(3) { animation-delay: 1.2s; }
+.checks.running li:nth-child(4) { animation-delay: 1.35s; }
+.checks.running li:nth-child(5) { animation-delay: 1.5s; }
+.checks.running li:nth-child(6) { animation-delay: 1.65s; }
+.checks.running li:nth-child(7) { animation-delay: 1.8s; }
+.checks.running li:nth-child(8) { animation-delay: 1.95s; }
 .why { margin-top: 6px; padding: 8px 10px; background: #F7DCD6; color: #6E1E17; }
 
 /* ---------------------------------------------------------------- approvals */
@@ -452,6 +470,7 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li + li { margin-top: 8px;
 @keyframes hole-open { from { transform: scale(0.25); } to { transform: none; } }
 @keyframes hole-close { from { transform: none; } to { transform: scale(0); } }
 @keyframes feed { from { clip-path: inset(0 0 100% 0); transform: translateY(-24px); } to { clip-path: inset(0 0 0 0); transform: none; } }
+@keyframes tick-in { from, to { opacity: 0; } }
 @keyframes thump { 0% { transform: scale(1.6); opacity: 0; } 50% { transform: scale(1.15); opacity: 1; } 100% { transform: none; opacity: 1; } }
 @keyframes tear { 33% { clip-path: polygon(0 0, 100% 0, 100% 100%, 60% 100%, 50% 60%, 40% 100%, 0 100%); } 66% { clip-path: polygon(0 0, 45% 0, 50% 50%, 55% 0, 100% 0, 100% 100%, 0 100%); transform: translateY(8px); opacity: 0.6; } 100% { opacity: 0; transform: translateY(16px); } }
 

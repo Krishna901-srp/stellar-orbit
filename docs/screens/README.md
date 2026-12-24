@@ -6,7 +6,7 @@ Taken on 23 Dec 2026 from the live dashboard (`npm run dashboard`) in headless C
 the vault's balance, spending, rules and suppliers were read from the contract on Stellar testnet, and the receipts and
 the audit book are from demo runs R1 to R6. Nothing was waiting for approval, and no supplier was cooling off, at the
 time. The scam email on the "Try to trick it" shots was a dry run (the "Bank details changed" preset); nothing was
-recorded on-chain. No AI key was connected, so Ask Warden and Settings show their first-time state. Wardy is wherever he happened to be walking.
+recorded on-chain. The receipt and trick shots were retaken on 24 Dec, with the list of the vault's checks. No AI key was connected, so Ask Warden and Settings show their first-time state. Wardy is wherever he happened to be walking.
 
 "Full page" shots show the whole page; "top" shots show the first 900 px only.
 

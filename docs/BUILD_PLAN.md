@@ -16,6 +16,8 @@ Toolchain · CCTP both directions · vault with AP rules, 29/29 tests · deploye
 
 **Security pass, 23 Dec:** emergency stop, `npm run rotate-key`, audit-log hash on Stellar, clearer approvals, axios 1.23.0 (closes the `npm audit` alert), CI actions pinned to exact commits. App tests 147/147. The owner calls were simulated against the live vault but not sent: press each once in the practice run before 27 Dec.
 
+**24 Dec:** receipts and the trick page show the vault's checks in order (`web/js/checks.js`). App tests 150/150.
+
 ## Day by day
 
 | Day | Task | Tier | Hours | Depends on | Done when |

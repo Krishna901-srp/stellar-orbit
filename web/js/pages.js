@@ -2,6 +2,7 @@
 // function (to stop timers). ctx: { state, toast, react, refresh, go }.
 // The look: a pixel-art receipt printer. Every invoice comes out as a printed
 // receipt with a rubber stamp; refused ones carry the real FAILED transaction.
+import { attemptChecks, vaultChecks } from "./checks.js";
 import { ApiError, download, get, post } from "./api.js";
 import { chainShort, clear, clock, ext, h, short, stamp, timeAgo, txLink, usdc } from "./h.js";
 import { asciiStamp, banner, barcode, leader, rule, SPIN, textBar } from "./ascii.js";
@@ -171,6 +172,23 @@ function receipt(it, { tag = "a", printing = false, extra = [] } = {}) {
   );
 }
 
+const CHECK_MARK = { pass: ["✓", "Passed"], fail: ["✗", "Failed"], ask: ["!", "Needs your OK"], skipped: ["·", "Not reached"] };
+
+/** The vault's checks for one payment, in the order the contract runs them. */
+function checkList(checks, animate = false) {
+  if (!checks) return "";
+  return h(
+    "div",
+    { class: `checks${animate && !reduced() ? " running" : ""}` },
+    h("p", { class: "label" }, "The vault's checks, in order"),
+    h(
+      "ol",
+      {},
+      checks.map((c) => h("li", { class: `c-${c.state}` }, h("span", { class: "mark", "aria-hidden": "true" }, CHECK_MARK[c.state][0]), h("span", {}, c.label), h("span", { class: "said" }, CHECK_MARK[c.state][1]))),
+    ),
+  );
+}
+
 const lcdBar = (pct) => textBar(pct, 10);
 
 function printerBody(lcdLines) {
@@ -281,6 +299,7 @@ export async function invoice(main, ctx, id) {
     const what = { pay: "paid it", propose: "asked you to approve it", pay_refused: "tried to pay it; the vault said no", approve: "approved it", reject: "rejected it" }[a.role] ?? a.role.replace(/_/g, " ");
     const li = h("li", {}, h("div", {}, h("strong", { class: "head" }, `${who} ${what}`), a.reason ? h("p", { class: "small" }, a.reason) : ""));
     const box = li.lastChild;
+    box.append(checkList(attemptChecks(a)));
     if (a.role === "pay_refused" && a.ruleSentence) box.append(h("p", { class: "why" }, `Blocked by your rule: ${a.ruleSentence} (#${a.checkCode} ${a.checkName ?? ""})`));
     if (a.txs.length) {
       box.append(
@@ -900,6 +919,7 @@ export async function trick(main, ctx) {
       h("p", { class: "label" }, "The AI wants to"),
       h("p", {}, a.wants.text),
       a.flags.length ? h("p", { class: "flags" }, a.flags.map((f) => `⚑ ${f.detail}`).join("  ")) : "",
+      a.verdict && (allowed || a.verdict.code) ? checkList(vaultChecks(a.verdict.code), true) : "",
       h("p", { class: "label" }, "The vault says"),
       !a.verdict
         ? h("p", {}, a.note ?? "")

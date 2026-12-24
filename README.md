@@ -98,7 +98,7 @@ To see it, open **Try to trick it** and pick "Never ordered".
 
 ## The dashboard
 
-`npm run dashboard` opens a local page (127.0.0.1 only, with a private link) drawn as a pixel-art receipt printer, with Wardy the mole, Warden's clerk, sitting on top. Every invoice the AI handles prints out as a receipt with a rubber stamp: **PAID** (with the chain it landed on), **WAITING FOR YOU** or **REFUSED**, plus the rule that decided it and a link to each transaction on its own chain's explorer. The printer's screen shows the vault as the chain sees it: balance, today's spending against the daily limit, the per-invoice cap and the reserve.
+`npm run dashboard` opens a local page (127.0.0.1 only, with a private link) drawn as a pixel-art receipt printer, with Wardy the mole, Warden's clerk, sitting on top. Every invoice the AI handles prints out as a receipt with a rubber stamp: **PAID** (with the chain it landed on), **WAITING FOR YOU** or **REFUSED**, plus the rule that decided it and a link to each transaction on its own chain's explorer. Open a receipt to see **the vault's checks, in order**: which ones passed, which one failed, and which were never reached, because the contract stops at the first failure. The printer's screen shows the vault as the chain sees it: balance, today's spending against the daily limit, the per-invoice cap and the reserve.
 
 ![The printer page: vault status on the printer's screen, receipts stamped PAID or REFUSED](docs/screens/d-printer.png)
 
@@ -154,7 +154,7 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 
 ## Tests
 
-    npm test               # 147 app tests, offline
+    npm test               # 150 app tests, offline
     npm run typecheck
     npm run test:contract  # 45 contract tests (needs Rust)
 

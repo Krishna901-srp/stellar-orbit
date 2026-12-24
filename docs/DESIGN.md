@@ -100,6 +100,7 @@ Every receipt, card and detail view shows the supplier's chain, and links each t
 - `web/js/sprites.js`: every sprite as rows of palette letters, drawn to SVG rects (`sprite(rows)`).
 - `web/js/wardy.js`: Wardy (16×16), moods `calm` (blinks), `happy`, `stern`, `thinking`, plus the click faces `blink`, `left`, `right` ([WARDY.md](WARDY.md)).
 - `web/js/pages.js`: one function per page; `receipt()` draws the receipt used everywhere.
+- `web/js/checks.js`: the vault's checks in the contract's order (`check_rules`), worked out from the vault's error number. Shown on receipts and on "Try to trick it", where the rows appear one by one. A test fails if the order stops matching the contract.
 - `web/style.css`: tokens at the top. Pixel borders are box-shadows (`--b2`, `--b1`) so corners come out notched; `--sh2`/`--sh1` are the hard shadows.
 - API additions for chain labels (W2.6): `chainName` on invoices, approvals and every transaction; `note` (the rule or reason) and `txs` on each invoice in `/api/invoices`. See `chainLabel()` in `app/src/web/views.ts` and `app/test/views.test.ts`.
 
