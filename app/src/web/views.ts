@@ -148,6 +148,8 @@ export function invoiceDetail(db: AuditDb, id: string) {
   return {
     ...invoiceSummary(r),
     body: msg.body,
+    /** Live email only: which reader read it, and any early-payment terms. */
+    reading: (db.db.prepare("SELECT reader, terms FROM mail_log WHERE message_id = ?").get(r.message_id) as { reader: string | null; terms: string | null } | undefined) ?? null,
     receivedAt: msg.received_at,
     attempts: actions.map((a) => ({
       id: a.id,
@@ -265,6 +267,10 @@ function summarise(kind: string, d: Record<string, unknown>): { actor: string; t
       return d.ok === false ? { actor: "you", text: "Tried to allow payments again; the transaction failed", tone: "refused" } : { actor: "you", text: "Allowed payments again", tone: "paid" };
     case "agent_replaced":
       return d.ok === false ? { actor: "you", text: "Tried to replace the AI's key; the transaction failed", tone: "refused" } : { actor: "you", text: "Replaced the AI's key; the old one no longer works", tone: "paid" };
+    case "mail_skipped":
+      return { actor: "inbox", text: `Did not read an email (${s("why")})`, tone: "held" };
+    case "mail_unreadable":
+      return { actor: "inbox", text: "Couldn't read an email. Nothing was sent.", tone: "held" };
     case "log_anchored":
       return { actor: "you", text: `Put entry ${s("seq")}'s hash on Stellar`, tone: "paid" };
     case "cctp_forwarded":

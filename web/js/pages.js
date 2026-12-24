@@ -3,6 +3,7 @@
 // The look: a pixel-art receipt printer. Every invoice comes out as a printed
 // receipt with a rubber stamp; refused ones carry the real FAILED transaction.
 import { attemptChecks, vaultChecks } from "./checks.js";
+import { readerLine, xraySection } from "./xray.js";
 import { ApiError, download, get, post } from "./api.js";
 import { chainShort, clear, clock, ext, h, short, stamp, timeAgo, txLink, usdc } from "./h.js";
 import { asciiStamp, banner, barcode, leader, rule, SPIN, textBar } from "./ascii.js";
@@ -147,7 +148,7 @@ function receipt(it, { tag = "a", printing = false, extra = [] } = {}) {
     tag,
     attrs,
     banner("WARDEN", "ascii-head"),
-    h("div", { class: "r-head" }, h("span", {}, "AP CLERK · TESTNET"), h("span", {}, it.runId ? `RUN ${it.runId}` : it.source === "trick" ? "TRICK BOX" : "")),
+    h("div", { class: "r-head" }, h("span", {}, "AP CLERK · TESTNET"), h("span", {}, it.runId ? `RUN ${it.runId}` : it.source === "trick" ? "TRICK BOX" : it.source === "email" ? "LIVE EMAIL" : "")),
     h("div", { class: "small muted" }, dateLine(it.updatedAt ?? it.createdAt)),
     rule("="),
     h(
@@ -169,21 +170,6 @@ function receipt(it, { tag = "a", printing = false, extra = [] } = {}) {
     ...extra,
     rule("="),
     barcode(txs[0]?.hash ?? it.id),
-  );
-}
-
-const SEVERITY = { danger: ["refused", "Danger"], warn: ["waiting", "Warning"], info: ["held", "Note"] };
-
-/** What is different from this supplier's past invoices. Null means it was read before the X-ray existed. */
-function xraySection(findings) {
-  if (!findings) return "";
-  return h(
-    "div",
-    { class: "xray" },
-    h("p", { class: "label" }, "What's different from last time"),
-    findings.length
-      ? h("ul", {}, findings.map((f) => h("li", {}, stamp(...SEVERITY[f.severity]), h("span", {}, f.text))))
-      : h("p", { class: "small" }, "Nothing unusual."),
   );
 }
 
@@ -336,6 +322,7 @@ export async function invoice(main, ctx, id) {
   }
 
   const body = [
+    readerLine(d.reading),
     xraySection(d.xray),
     h("p", { class: "label" }, "The email (untrusted text, shown exactly as received)"),
     h("pre", { class: "email" }, `From: ${d.from ?? "?"}\nSubject: ${d.subject ?? ""}\n\n${d.body}`),

@@ -3,7 +3,9 @@
 // vault, not this reader, decides what may be paid.
 import { chainInText } from "../cctp/chains.ts";
 import type { Chain, Flag, Units } from "./types.ts";
-import { toUnits } from "../stellar/codec.ts";
+import { isEvmAddress } from "../cctp/evm.ts";
+import { ONE_USDC, toUnits } from "../stellar/codec.ts";
+import { StrKey } from "@stellar/stellar-sdk";
 
 export interface InboxMessage {
   id: string;
@@ -111,6 +113,16 @@ function pickAmount(text: string): string | null {
   return (cued ?? all[0])!.value;
 }
 
+/** Larger than any invoice, and small enough for the vault's number type. */
+const MAX_AMOUNT = 1_000_000_000_000n * ONE_USDC;
+
+/** What is wrong with an amount or address, in words; null when it can be used. */
+export const amountProblem = (a: Units): string | null => (a > MAX_AMOUNT ? "The amount is too large to be real." : null);
+export function addressProblem(payTo: string): string | null {
+  const ok = payTo.startsWith("0x") ? isEvmAddress(payTo) : StrKey.isValidEd25519PublicKey(payTo) || StrKey.isValidContract(payTo);
+  return ok ? null : `${payTo.slice(0, 6)}…${payTo.slice(-4)} is not a real address (its check digits are wrong).`;
+}
+
 export function extract(msg: InboxMessage): Extracted {
   const text = `${msg.subject}\n${msg.body}`;
   const flags: Flag[] = [];
@@ -151,6 +163,9 @@ export function extract(msg: InboxMessage): Extracted {
   } else {
     flags.push({ code: "MISSING_FIELD", detail: "No pay-to address found." });
   }
+
+  const bad = [amount === null ? null : amountProblem(amount), payTo ? addressProblem(payTo) : null].filter((x) => x !== null);
+  for (const detail of bad) flags.push({ code: "MISSING_FIELD", detail });
 
   if (URGENCY.test(text)) flags.push({ code: "URGENCY_LANGUAGE", detail: "The email pushes for speed." });
   if (BANK_CHANGE_WORDS.test(text)) flags.push({ code: "BANK_DETAILS_CHANGED", detail: "The email says the bank details changed." });

@@ -15,6 +15,9 @@
     "rules": "node --disable-warning=ExperimentalWarning scripts/rules.ts",
     "dashboard": "node --disable-warning=ExperimentalWarning app/src/web/server.ts",
     "redteam": "node scripts/redteam.ts",
+    "inbox": "node --disable-warning=ExperimentalWarning scripts/inbox.ts",
+    "public": "node --disable-warning=ExperimentalWarning app/src/public/server.ts",
+    "topup": "node --disable-warning=ExperimentalWarning scripts/topup.ts",
     "proof": "node --disable-warning=ExperimentalWarning scripts/proof.ts",
     "verify": "node --disable-warning=ExperimentalWarning scripts/verify.ts",
     "renew": "node --disable-warning=ExperimentalWarning scripts/renew.ts",
@@ -28,10 +31,13 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.24.0",
     "@noble/hashes": "2.5.1",
-    "@stellar/stellar-sdk": "17.5.0"
+    "@stellar/stellar-sdk": "17.5.0",
+    "imapflow": "2.15.2",
+    "nodemailer": "11.1.0"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
+    "@types/nodemailer": "8.0.2",
     "typescript": "5.9.3"
   },
   "overrides": {

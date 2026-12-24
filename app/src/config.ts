@@ -3,6 +3,7 @@
 // everything at once and refuses any network but the Stellar testnet.
 import fs from "node:fs";
 import path from "node:path";
+import { parseEnv } from "node:util";
 import { Keypair, Networks, StrKey } from "@stellar/stellar-sdk";
 import { isEvmAddress } from "./cctp/evm.ts";
 
@@ -37,13 +38,37 @@ export interface Config {
   proveRefusals: boolean;
   logLevel: "debug" | "info" | "warn";
   vaultId: string | null;
+  /** Live email. Off unless LIVE_EMAIL=on; `missing` lists the settings still to fill in. */
+  mail: MailConfig;
   /** Secrets: never log these. Empty string when not set. */
-  secrets: { treasury: string; agent: string; human: string; acme: string };
+  secrets: { treasury: string; agent: string; human: string; acme: string; mailPass: string };
   acmeEvmAddress: string;
   attackerPublic: string;
 }
 
+export interface MailConfig {
+  on: boolean;
+  missing: string[];
+  user: string;
+  imapHost: string;
+  imapPort: number;
+  smtpHost: string;
+  smtpPort: number;
+  perSenderPerHour: number;
+  globalPerHour: number;
+  aiPerDay: number;
+  proofsPerHour: number;
+}
+
 const DEFAULTS: Record<string, string> = {
+  LIVE_EMAIL: "off",
+  WARDEN_IMAP_PORT: "993",
+  WARDEN_SMTP_PORT: "465",
+  LIVE_EMAIL_PER_SENDER_PER_HOUR: "5",
+  LIVE_EMAIL_GLOBAL_PER_HOUR: "120",
+  LIVE_EMAIL_AI_MAX_PER_DAY: "200",
+  LIVE_EMAIL_PROOFS_PER_HOUR: "30",
+  PUBLIC_PORT: "4403",
   RPC_URL: "https://soroban-testnet.stellar.org",
   HORIZON_URL: "https://horizon-testnet.stellar.org",
   FRIENDBOT_URL: "https://friendbot.stellar.org",
@@ -103,6 +128,20 @@ export function loadConfig(need: Need, env: Record<string, string | undefined> =
   const port = int("PORT", 1);
   const timelockSecs = int("TIMELOCK_SECS", 1);
 
+  const mail: MailConfig = {
+    on: v("LIVE_EMAIL").toLowerCase() === "on",
+    missing: ["WARDEN_MAIL_HOST", "WARDEN_MAIL_USER", "WARDEN_MAIL_PASS"].filter((k) => !v(k)),
+    user: v("WARDEN_MAIL_USER"),
+    imapHost: v("WARDEN_MAIL_HOST"),
+    imapPort: int("WARDEN_IMAP_PORT", 1),
+    smtpHost: v("WARDEN_SMTP_HOST"),
+    smtpPort: int("WARDEN_SMTP_PORT", 1),
+    perSenderPerHour: int("LIVE_EMAIL_PER_SENDER_PER_HOUR", 0),
+    globalPerHour: int("LIVE_EMAIL_GLOBAL_PER_HOUR", 0),
+    aiPerDay: int("LIVE_EMAIL_AI_MAX_PER_DAY", 0),
+    proofsPerHour: int("LIVE_EMAIL_PROOFS_PER_HOUR", 0),
+  };
+
   const logLevel = v("LOG_LEVEL");
   if (!["debug", "info", "warn"].includes(logLevel)) problems.push("LOG_LEVEL must be debug, info or warn");
 
@@ -133,6 +172,7 @@ export function loadConfig(need: Need, env: Record<string, string | undefined> =
     agent: secret("AGENT", need === "agent"),
     human: secret("HUMAN", need === "admin"),
     acme: secret("ACME", false),
+    mailPass: v("WARDEN_MAIL_PASS"),
   };
 
   // EVM_ADDRESS is the spike's name for Acme's Base address.
@@ -161,6 +201,7 @@ export function loadConfig(need: Need, env: Record<string, string | undefined> =
     proveRefusals: v("PROVE_REFUSALS") !== "0",
     logLevel: logLevel as Config["logLevel"],
     vaultId,
+    mail: Object.freeze(mail),
     secrets: Object.freeze(secrets),
     acmeEvmAddress,
     attackerPublic,
@@ -170,6 +211,26 @@ export function loadConfig(need: Need, env: Record<string, string | undefined> =
 function readEnv(): Record<string, string | undefined> {
   loadDotEnv();
   return process.env;
+}
+
+export interface PublicConfig {
+  port: number;
+  dataDir: string;
+  /** Warden's own address, to show visitors. Null while live email is off. */
+  mailbox: string | null;
+}
+
+/**
+ * Settings for the public page. It reads .env itself and keeps only these few
+ * values, so no key or password is ever loaded into the process the internet can reach.
+ */
+export function loadPublicConfig(env?: Record<string, string | undefined>): PublicConfig {
+  const file = env ?? { ...(fs.existsSync(ENV_PATH) ? parseEnv(fs.readFileSync(ENV_PATH, "utf8")) : {}), ...process.env };
+  const v = (k: string): string => (file[k] ?? "").trim() || DEFAULTS[k] || "";
+  const port = Number(v("PUBLIC_PORT"));
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PUBLIC_PORT must be a port number, like 4403.");
+  if (port === Number(v("PORT"))) throw new Error("PUBLIC_PORT is the same as the owner dashboard's PORT. The dashboard must never be public: pick another PUBLIC_PORT in .env.");
+  return { port, dataDir: path.resolve(ROOT, v("DATA_DIR")), mailbox: v("LIVE_EMAIL").toLowerCase() === "on" ? v("WARDEN_MAIL_USER") || null : null };
 }
 
 /** A config safe to print: secrets replaced by their public keys. */

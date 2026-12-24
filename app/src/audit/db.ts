@@ -22,13 +22,14 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS messages (
   id          TEXT PRIMARY KEY,
   received_at TEXT NOT NULL,
-  source      TEXT NOT NULL CHECK (source IN ('fixture','pasted','trick')),
+  source      TEXT NOT NULL CHECK (source IN ('fixture','pasted','trick','email')),
   run_id      TEXT,
   sender      TEXT,
   subject     TEXT,
   body        TEXT NOT NULL,
   body_sha256 TEXT NOT NULL,
-  trust       TEXT NOT NULL DEFAULT 'untrusted'
+  trust       TEXT NOT NULL DEFAULT 'untrusted',
+  reply_to    TEXT
 );
 
 CREATE TABLE IF NOT EXISTS invoices (
@@ -97,6 +98,22 @@ CREATE TABLE IF NOT EXISTS order_uses (
   order_key    TEXT NOT NULL,
   amount_units TEXT NOT NULL
 );
+
+-- Live email: one row per email received, written before anything is done with it,
+-- so a crash can never make Warden handle the same email twice.
+CREATE TABLE IF NOT EXISTS mail_log (
+  id         INTEGER PRIMARY KEY,
+  header_id  TEXT NOT NULL UNIQUE,
+  message_id TEXT NOT NULL UNIQUE,
+  at         TEXT NOT NULL,
+  sender_key TEXT NOT NULL,
+  outcome    TEXT NOT NULL CHECK (outcome IN ('reading','done','unreadable','skipped_rate','skipped_ai','ignored','error')),
+  ai         INTEGER NOT NULL DEFAULT 0,
+  reader     TEXT,
+  terms      TEXT,
+  note       TEXT
+);
+CREATE INDEX IF NOT EXISTS mail_at ON mail_log(at);
 
 CREATE TABLE IF NOT EXISTS approvals (
   id         INTEGER PRIMARY KEY,
@@ -213,6 +230,29 @@ function migrateChainCheck(db: DatabaseSync): void {
   }
 }
 
+/** Databases made before live email refuse source 'email' and have no Reply-To. Same copy as above. */
+function migrateMessages(db: DatabaseSync): void {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'messages'").get() as { sql: string } | undefined;
+  if (!row || row.sql.includes("'email'")) return;
+  const create = (SCHEMA.match(/CREATE TABLE IF NOT EXISTS messages \([\s\S]*?\n\);/) as RegExpMatchArray)[0].replace("messages (", "messages_mail (");
+  const cols = "id, received_at, source, run_id, sender, subject, body, body_sha256, trust";
+  db.exec("PRAGMA foreign_keys = OFF"); // invoices point at this table; SQLite's documented way to rebuild it
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec(create);
+    db.exec(`INSERT INTO messages_mail(${cols}) SELECT ${cols} FROM messages`);
+    db.exec("DROP TABLE messages");
+    db.exec("ALTER TABLE messages_mail RENAME TO messages");
+    if (db.prepare("PRAGMA foreign_key_check").all().length) throw new Error("the messages table could not be upgraded safely");
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  } finally {
+    db.exec("PRAGMA foreign_keys = ON");
+  }
+}
+
 /** Databases made before 24 Dec have no place for X-ray findings. */
 function migrateXray(db: DatabaseSync): void {
   const cols = db.prepare("PRAGMA table_info(invoices)").all() as { name: string }[];
@@ -225,9 +265,11 @@ export class AuditDb {
   constructor(file: string) {
     if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 }); // invoice emails: owner only
     this.db = new DatabaseSync(file);
+    this.db.exec("PRAGMA busy_timeout = 5000"); // the inbox, the dashboard and the demo may write at the same time
     this.db.exec(SCHEMA);
     migrateChainCheck(this.db);
     migrateXray(this.db);
+    migrateMessages(this.db);
   }
 
   static open(dataDir: string): AuditDb {
@@ -249,6 +291,19 @@ export class AuditDb {
 
   // ------------------------------------------------------------ hash-chained log
   audit(kind: string, data: unknown, invoiceId: string | null = null, actionId: number | null = null): string {
+    // Take the write lock before reading the last entry: two programs must never extend the same one.
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      const hash = this.append(kind, data, invoiceId, actionId);
+      this.db.exec("COMMIT");
+      return hash;
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
+  }
+
+  private append(kind: string, data: unknown, invoiceId: string | null, actionId: number | null): string {
     const last = this.db.prepare("SELECT seq, hash FROM audit_log ORDER BY seq DESC LIMIT 1").get() as { seq: number; hash: string } | undefined;
     const seq = (last?.seq ?? 0) + 1;
     const at = now();
@@ -275,12 +330,12 @@ export class AuditDb {
   }
 
   // ------------------------------------------------------------ state tables
-  addMessage(m: { id: string; receivedAt: string; source: "fixture" | "pasted" | "trick"; runId: string | null; from: string; subject: string; body: string }): void {
+  addMessage(m: { id: string; receivedAt: string; source: "fixture" | "pasted" | "trick" | "email"; runId: string | null; from: string; replyTo?: string | null; subject: string; body: string }): void {
     this.db
       .prepare(
-        "INSERT OR IGNORE INTO messages(id, received_at, source, run_id, sender, subject, body, body_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO messages(id, received_at, source, run_id, sender, subject, body, body_sha256, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
-      .run(m.id, m.receivedAt, m.source, m.runId, m.from, m.subject, m.body, sha256(m.body));
+      .run(m.id, m.receivedAt, m.source, m.runId, m.from, m.subject, m.body, sha256(m.body), m.replyTo ?? null);
   }
 
   upsertInvoice(i: {

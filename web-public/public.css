@@ -1,0 +1,11 @@
+/* The public page: the dashboard's look without its menu. */
+main { margin: 0 auto; }
+.privacy { max-width: 62ch; margin: 0 0 24px; }
+.topbar .led { width: 12px; height: 12px; background: var(--on-desk-soft); }
+.side .addr { overflow-wrap: anywhere; font-size: 24px; }
+.strip details { margin-top: 12px; }
+.strip summary { cursor: pointer; font-family: var(--head); font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--soft); min-height: 32px; }
+.strip .xray li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+@media (max-width: 640px) {
+  .strip { width: calc(100% - 32px); }
+}

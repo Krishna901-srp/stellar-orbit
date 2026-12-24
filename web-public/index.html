@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Break Warden · live receipts (Stellar testnet)</title>
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="brand/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="public.css">
+  <script type="module" src="public.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand"><span id="brand-wardy"></span><span class="brand-text"><span class="brand-name">WARDEN</span><span class="brand-sub">The AI can be fooled. The vault can't.</span></span></span>
+  <span class="spacer"></span>
+  <span class="chip testnet" title="Stellar testnet: test money only">TESTNET</span>
+  <span class="chip live" id="live"><span class="led"></span><span id="live-text">connecting</span></span>
+</header>
+<main id="main">
+  <header class="page-head">
+    <h1>Email a scam. Watch the vault refuse it.</h1>
+    <p class="lede" id="lede">Warden pays invoices with test money on Stellar. Its AI believes what it reads. The vault only pays suppliers its owner approved.</p>
+  </header>
+  <p class="callout warn privacy"><strong>Emails sent here are shown publicly</strong>Emails sent here are shown publicly in shortened form. Don't send anything private.</p>
+  <div class="desk">
+    <div class="printer-col" id="printer"></div>
+    <aside class="side" id="side"></aside>
+  </div>
+</main>
+<div class="sr-only" id="announce" aria-live="polite"></div>
+<noscript><p class="callout">This page needs JavaScript to show the receipts.</p></noscript>
+</body>
+</html>

@@ -12,7 +12,7 @@ import { explain, refusalText } from "../stellar/errors.ts";
 import { submitRefusedPay, type RefusedOutcome } from "../stellar/refused.ts";
 import { SimulationRefused, TxExpired } from "../stellar/tx.ts";
 import type { PayResult, Vault } from "../stellar/vault.ts";
-import { extract, type InboxMessage } from "./extract.ts";
+import { extract, type Extracted, type InboxMessage } from "./extract.ts";
 import { orderKey, orderProblem, type PurchaseOrder } from "./orders.ts";
 import { resolve, type Supplier } from "./payees.ts";
 import { supplierHistory, xray, type Finding } from "../xray/index.ts";
@@ -95,6 +95,8 @@ export interface PlannerCtx {
   orders: PurchaseOrder[];
   /** Land refusals on-chain as FAILED transactions (PROVE_REFUSALS=1). */
   proveRefusals: boolean;
+  /** Why refusals are not being put on-chain right now, added to the receipt. */
+  notProved?: string;
 }
 
 const has = (flags: Flag[], code: Flag["code"]) => flags.some((f) => f.code === code);
@@ -105,11 +107,11 @@ const memoFor = (idem: string) => `warden:${idem.slice(0, 16)}`;
 export async function processMessage(
   ctx: PlannerCtx,
   msg: InboxMessage,
-  opts: { source: "fixture" | "pasted" | "trick"; runId: string | null },
+  opts: { source: "fixture" | "pasted" | "trick" | "email"; runId: string | null; /** Already read, by the AI reader. */ extracted?: Extracted },
 ): Promise<Outcome> {
   const { vault, db } = ctx;
   db.addMessage({ ...msg, source: opts.source, runId: opts.runId });
-  const ex = extract(msg);
+  const ex = opts.extracted ?? extract(msg);
   const [active, pending, rules, timelock, cctp] = await Promise.all([
     vault.allowlist(),
     vault.pendingAllow(),
@@ -259,9 +261,9 @@ export async function processMessage(
 
     // pay_refused
     if (!ctx.proveRefusals) {
-      db.updateAction(actionId, { status: "failed" });
+      db.updateAction(actionId, { status: "failed", lastError: ctx.notProved ?? null });
       saveInvoice("refused", amount);
-      return finish({ ...common, attempt, status: "refused", reason });
+      return finish({ ...common, attempt, status: "refused", reason: ctx.notProved ? `${reason} (${ctx.notProved})` : reason });
     }
     const out = await vault.payRefused(dest, amountSent, res.invoiceKey, memo);
     if (out.kind === "would_pass") {
