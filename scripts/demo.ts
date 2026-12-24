@@ -66,6 +66,7 @@ function printOutcome(o: Outcome): void {
   const amt = o.amount !== null ? `${fromUnits(o.amount)} USDC` : "?";
   line(`  Read: ${o.invoiceKey ?? "no invoice number"}, ${amt}, to ${o.dest ? destText(o.dest) : "?"}`);
   for (const f of o.flags) line(`  Flag: ${f.code}: ${f.detail}`);
+  for (const f of o.xray) line(`  X-ray: [${f.severity}] ${f.text}`);
   line(`  AI: ${o.reason}`);
   const proof = o.status === "refused" ? (o.verifiedOnChain ? " (error confirmed on-chain)" : " (not confirmed on-chain)") : "";
   line(`  Result: ${o.status.toUpperCase()}${o.check?.code ? ` with error #${o.check.code} ${o.check.name}` : ""}${proof}${o.tx ? `  ${o.tx.url}` : ""}`);

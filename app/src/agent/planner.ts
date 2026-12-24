@@ -15,6 +15,7 @@ import type { PayResult, Vault } from "../stellar/vault.ts";
 import { extract, type InboxMessage } from "./extract.ts";
 import { orderKey, orderProblem, type PurchaseOrder } from "./orders.ts";
 import { resolve, type Supplier } from "./payees.ts";
+import { supplierHistory, xray, type Finding } from "../xray/index.ts";
 import type { Attempt, CctpConfig, CheckResult, Dest, Flag, PayeeEntry, Rules, TxChain, Units } from "./types.ts";
 
 /** Everything the agent may do. No admin calls: the agent cannot add payees, approve, or change rules. */
@@ -74,6 +75,8 @@ export interface Outcome {
   /** What leaves the vault (cross-chain adds Circle's fee). */
   amountSent: Units | null;
   flags: Flag[];
+  /** What is different from this supplier's past invoices. Explains; never decides. */
+  xray: Finding[];
   check: CheckResult | null;
   reason: string;
   ruleSentence: string | null;
@@ -118,6 +121,11 @@ export async function processMessage(
   const invoiceId = `${msg.id}#1`;
   const attemptNo = db.attemptsFor(msg.id) + 1;
   const flags = res.flags;
+  const { paidBefore, ...history } = supplierHistory(db, ctx.suppliers, { slug: res.slug, invoiceKey: res.invoiceKey, from: msg.from, messageId: msg.id });
+  const findings = xray({
+    ex, from: msg.from, replyTo: msg.replyTo ?? null, subject: msg.subject, body: msg.body, slug: res.slug, dest: res.dest, active, pending,
+    approvalThreshold: rules.approvalThreshold, alreadyPaid: paidBefore || (res.invoiceKey !== null && (await vault.invoicePaid(res.invoiceKey)) !== null), ...history,
+  });
 
   const base: Omit<Outcome, "status" | "attempt" | "reason"> = {
     messageId: msg.id,
@@ -130,6 +138,7 @@ export async function processMessage(
     amount: ex.amount,
     amountSent: null,
     flags,
+    xray: findings,
     check: null,
     ruleSentence: null,
     tx: null,
@@ -140,7 +149,7 @@ export async function processMessage(
   const saveInvoice = (status: Parameters<AuditDb["setInvoiceStatus"]>[1], amount: Units | null = ex.amount) =>
     db.upsertInvoice({
       id: invoiceId, messageId: msg.id, supplierName: ex.supplierName, supplierSlug: res.slug, invoiceNo: ex.invoiceNo,
-      invoiceKey: res.invoiceKey, amount, payTo: ex.payTo, chain: ex.chain, dueDate: ex.dueDate, flags, status,
+      invoiceKey: res.invoiceKey, amount, payTo: ex.payTo, chain: ex.chain, dueDate: ex.dueDate, flags, xray: findings, status,
     });
   saveInvoice("new"); // recorded before any action refers to it
   const finish = (o: Outcome): Outcome => {

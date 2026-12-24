@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Dest, Flag, TxChain, TxRole, Units } from "../agent/types.ts";
+import type { Finding } from "../xray/types.ts";
 import { CCTP_CHAINS, chainById, evmTxUrl } from "../cctp/chains.ts";
 
 /** SQL list of chain ids chain_txs accepts, e.g. 'stellar-testnet','base-sepolia',… */
@@ -42,6 +43,7 @@ CREATE TABLE IF NOT EXISTS invoices (
   chain            TEXT,
   due_date         TEXT,
   flags_json       TEXT NOT NULL DEFAULT '[]',
+  xray_json        TEXT, -- NULL: read before the X-ray existed
   status           TEXT NOT NULL DEFAULT 'new'
                    CHECK (status IN ('new','paid','bridging','waiting_approval','refused','rejected','expired','held','error')),
   updated_at       TEXT NOT NULL
@@ -211,6 +213,12 @@ function migrateChainCheck(db: DatabaseSync): void {
   }
 }
 
+/** Databases made before 24 Dec have no place for X-ray findings. */
+function migrateXray(db: DatabaseSync): void {
+  const cols = db.prepare("PRAGMA table_info(invoices)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "xray_json")) db.exec("ALTER TABLE invoices ADD COLUMN xray_json TEXT");
+}
+
 export class AuditDb {
   readonly db: DatabaseSync;
 
@@ -219,6 +227,7 @@ export class AuditDb {
     this.db = new DatabaseSync(file);
     this.db.exec(SCHEMA);
     migrateChainCheck(this.db);
+    migrateXray(this.db);
   }
 
   static open(dataDir: string): AuditDb {
@@ -276,16 +285,16 @@ export class AuditDb {
 
   upsertInvoice(i: {
     id: string; messageId: string; supplierName: string; supplierSlug: string | null; invoiceNo: string | null; invoiceKey: string | null;
-    amount: Units | null; payTo: string | null; chain: string | null; dueDate: string | null; flags: Flag[]; status: InvoiceStatus;
+    amount: Units | null; payTo: string | null; chain: string | null; dueDate: string | null; flags: Flag[]; xray?: Finding[]; status: InvoiceStatus;
   }): void {
     this.db
       .prepare(
-        `INSERT INTO invoices(id, message_id, supplier_name, supplier_slug, invoice_no, invoice_key, amount_units, pay_to, chain, due_date, flags_json, status, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(id) DO UPDATE SET flags_json = excluded.flags_json, status = excluded.status, updated_at = excluded.updated_at,
+        `INSERT INTO invoices(id, message_id, supplier_name, supplier_slug, invoice_no, invoice_key, amount_units, pay_to, chain, due_date, flags_json, xray_json, status, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET flags_json = excluded.flags_json, xray_json = COALESCE(excluded.xray_json, xray_json), status = excluded.status, updated_at = excluded.updated_at,
            supplier_slug = excluded.supplier_slug, invoice_key = excluded.invoice_key, amount_units = excluded.amount_units`,
       )
-      .run(i.id, i.messageId, i.supplierName, i.supplierSlug, i.invoiceNo, i.invoiceKey, i.amount?.toString() ?? null, i.payTo, i.chain, i.dueDate, JSON.stringify(i.flags), i.status, now());
+      .run(i.id, i.messageId, i.supplierName, i.supplierSlug, i.invoiceNo, i.invoiceKey, i.amount?.toString() ?? null, i.payTo, i.chain, i.dueDate, JSON.stringify(i.flags), i.xray ? JSON.stringify(i.xray) : null, i.status, now());
   }
 
   setInvoiceStatus(id: string, status: InvoiceStatus): void {

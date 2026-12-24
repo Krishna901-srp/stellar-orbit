@@ -76,7 +76,7 @@ function claimedSlug(ex: Extracted, suppliers: Supplier[]): string | null {
 }
 
 /** "GDFM4E…Y5LC" / "0x95bF…Ffb5" */
-const short = (d: Dest) => {
+export const shortDest = (d: Dest) => {
   const t = d.kind === "stellar" ? d.address : (bytes32HexToEvm(d.recipientHex) ?? d.recipientHex);
   return `${t.slice(0, 6)}…${t.slice(-4)}`;
 };
@@ -105,7 +105,7 @@ export function resolve(ex: Extracted, active: PayeeEntry[], pending: PayeeEntry
     if (known.length) {
       const same = known.find((p) => sameChain(p.dest, dest));
       const detail = same
-        ? `${slug} is normally paid to ${short(same.dest)} on ${chainName(dest)}; this invoice asks for ${short(dest)}.`
+        ? `${slug} is normally paid to ${shortDest(same.dest)} on ${chainName(dest)}; this invoice asks for ${shortDest(dest)}.`
         : `${slug} has never been paid on ${chainName(dest)}.`;
       flags.push({ code: "BANK_DETAILS_CHANGED", detail });
     }

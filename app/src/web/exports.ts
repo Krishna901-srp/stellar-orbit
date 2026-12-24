@@ -288,6 +288,8 @@ function proofData(db: AuditDb, invoiceId: string, now: Date) {
       dueDate: d.dueDate,
       warnings: d.flags,
     },
+    /** Compared with this supplier's past invoices. Null: read before the X-ray existed. */
+    whatsDifferent: d.xray,
     email: { from: d.from, subject: d.subject, receivedAt: d.receivedAt, body: d.body, note: "Untrusted text, exactly as received." },
     decisions: d.attempts.map((a) => ({
       at: a.at,
@@ -305,6 +307,7 @@ function proofData(db: AuditDb, invoiceId: string, now: Date) {
   };
 }
 
+const SEVERITY_WORD = { danger: "Danger", warn: "Warning", info: "Note" };
 type LogRow = { seq: number; at: string; kind: string; data: string; prev_hash: string | null; hash: string };
 type ApprovalRow = { decision: string; channel: string; tx_hash: string | null; at: string };
 type Proof = NonNullable<ReturnType<typeof proofData>>;
@@ -346,6 +349,10 @@ ${facts([
   ["Record id", i.id],
 ])}
 ${i.warnings.length ? `<p><b>Warnings</b></p><ul>${i.warnings.map((w) => `<li>${esc(w.detail)}</li>`).join("")}</ul>` : ""}
+
+${p.whatsDifferent ? `<h2>What's different from last time</h2>
+<p class="meta">Compared with this supplier's past invoices. These explain; the vault decides.</p>
+${p.whatsDifferent.length ? table(["Level", "Finding"], p.whatsDifferent.map((f) => [f.severity === "danger" ? `<span class="bad">${SEVERITY_WORD[f.severity]}</span>` : SEVERITY_WORD[f.severity], esc(f.text)])) : `<p class="none">Nothing unusual.</p>`}` : ""}
 
 <h2>The email, exactly as received</h2>
 <p class="meta">Untrusted text. Anyone could have written this.</p>

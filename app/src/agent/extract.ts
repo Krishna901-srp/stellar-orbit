@@ -8,6 +8,8 @@ import { toUnits } from "../stellar/codec.ts";
 export interface InboxMessage {
   id: string;
   from: string;
+  /** The Reply-To header, when the email has one. */
+  replyTo?: string | null;
   subject: string;
   receivedAt: string;
   body: string;

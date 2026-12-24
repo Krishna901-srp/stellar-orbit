@@ -262,6 +262,9 @@ a.receipt:focus-visible { outline-offset: -8px; }
 .steps > li { counter-increment: s; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; padding: 8px 0; }
 .steps > li + li { border-top: 4px dotted var(--paper-dark); }
 .steps > li::before { content: counter(s); font-family: var(--head); font-size: 16px; background: var(--ink); color: var(--paper); width: 28px; height: 28px; display: grid; place-items: center; }
+.xray ul { list-style: none; margin: 4px 0 12px; padding: 0; }
+.xray li { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 10px; align-items: start; justify-items: start; padding: 6px 0; overflow-wrap: anywhere; }
+.xray li + li { border-top: 2px dotted var(--paper-dark); }
 .checks ol { list-style: none; margin: 4px 0 8px; padding: 0; }
 .checks li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 3px 8px; }
 .checks li + li { border-top: 2px dotted var(--paper-dark); }

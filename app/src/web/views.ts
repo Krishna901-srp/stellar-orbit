@@ -5,6 +5,7 @@ import { explorerUrl } from "../audit/db.ts";
 import { chainById } from "../cctp/chains.ts";
 import type { Dest, TxChain } from "../agent/types.ts";
 import { fromUnits } from "../stellar/codec.ts";
+import type { Finding } from "../xray/types.ts";
 
 export interface TxView {
   chain: TxChain;
@@ -61,6 +62,7 @@ type InvoiceRow = {
   chain: string | null;
   due_date: string | null;
   flags_json: string;
+  xray_json: string | null;
   status: string;
   updated_at: string;
   sender: string | null;
@@ -82,6 +84,8 @@ export function stampOf(status: string, chain: string | null): { kind: string; t
   return { kind: "new", text: "New" };
 }
 
+const xrayOf = (json: string | null) => (json === null ? null : (JSON.parse(json) as Finding[]));
+
 function invoiceSummary(r: InvoiceRow) {
   return {
     id: r.id,
@@ -98,6 +102,8 @@ function invoiceSummary(r: InvoiceRow) {
     chainName: chainLabel(r.chain),
     dueDate: r.due_date,
     flags: JSON.parse(r.flags_json) as { code: string; detail: string }[],
+    /** Null: read before the X-ray existed. Empty: nothing stood out. */
+    xray: xrayOf(r.xray_json),
     status: r.status,
     stamp: stampOf(r.status, r.chain),
     source: r.source,
@@ -167,7 +173,7 @@ export function pendingApprovals(db: AuditDb) {
   const rows = db.db
     .prepare(
       `SELECT a.id AS action_id, a.proposal_id, a.amount_units, a.reason, a.created_at, a.invoice_key, a.dest_json,
-              i.id AS invoice_id, i.supplier_name, i.chain, i.due_date, i.flags_json, m.sender
+              i.id AS invoice_id, i.supplier_name, i.chain, i.due_date, i.flags_json, i.xray_json, m.sender
          FROM actions a JOIN invoices i ON i.id = a.invoice_id JOIN messages m ON m.id = i.message_id
         WHERE a.role = 'propose' AND a.status = 'awaiting_approval' ORDER BY a.id`,
     )
@@ -184,6 +190,7 @@ export function pendingApprovals(db: AuditDb) {
       sender: r.sender,
       dest: r.dest_json ? (JSON.parse(r.dest_json as string) as Dest) : null,
       warnings: JSON.parse(r.flags_json as string) as { code: string; detail: string }[],
+      xray: xrayOf(r.xray_json as string | null),
       chain: r.chain,
       chainName: chainLabel(r.chain as string | null),
       dueDate: r.due_date,

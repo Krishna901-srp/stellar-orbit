@@ -172,6 +172,24 @@ function receipt(it, { tag = "a", printing = false, extra = [] } = {}) {
   );
 }
 
+const SEVERITY = { danger: ["refused", "Danger"], warn: ["waiting", "Warning"], info: ["held", "Note"] };
+
+/** What is different from this supplier's past invoices. Null means it was read before the X-ray existed. */
+function xraySection(findings) {
+  if (!findings) return "";
+  return h(
+    "div",
+    { class: "xray" },
+    h("p", { class: "label" }, "What's different from last time"),
+    findings.length
+      ? h("ul", {}, findings.map((f) => h("li", {}, stamp(...SEVERITY[f.severity]), h("span", {}, f.text))))
+      : h("p", { class: "small" }, "Nothing unusual."),
+  );
+}
+
+// Warnings the X-ray section already explains in more detail.
+const IN_XRAY = new Set(["BANK_DETAILS_CHANGED", "UNKNOWN_SUPPLIER", "PAYEE_COOLING_OFF", "PAYEE_OF_OTHER_SUPPLIER", "URGENCY_LANGUAGE"]);
+
 const CHECK_MARK = { pass: ["✓", "Passed"], fail: ["✗", "Failed"], ask: ["!", "Needs your OK"], skipped: ["·", "Not reached"] };
 
 /** The vault's checks for one payment, in the order the contract runs them. */
@@ -318,6 +336,7 @@ export async function invoice(main, ctx, id) {
   }
 
   const body = [
+    xraySection(d.xray),
     h("p", { class: "label" }, "The email (untrusted text, shown exactly as received)"),
     h("pre", { class: "email" }, `From: ${d.from ?? "?"}\nSubject: ${d.subject ?? ""}\n\n${d.body}`),
     h("p", { class: "label" }, "What happened"),
@@ -464,6 +483,7 @@ export async function approvals(main, ctx) {
     main.append(h("div", { class: "box" }, h("p", {}, "Nothing waiting for you.")));
   }
   for (const p of pending) {
+    const warnings = p.xray ? p.warnings.filter((w) => !IN_XRAY.has(w.code)) : p.warnings;
     const out = h("div", { "aria-live": "polite" });
     const sign = stampButton("sign", "SIGN");
     const voidB = stampButton("void", "VOID");
@@ -477,8 +497,9 @@ export async function approvals(main, ctx) {
           p.supplier ? "" : h("p", { class: "why" }, "This account is not on your supplier list, so the vault will refuse it."),
           h("p", { class: "label" }, "The email says it is from"),
           h("p", { class: "wrap" }, p.sender ?? p.claimedName),
-          p.warnings.length ? h("p", { class: "label" }, "Warnings") : "",
-          p.warnings.map((w) => h("p", { class: "flags" }, `⚑ ${w.detail}`)),
+          xraySection(p.xray),
+          warnings.length ? h("p", { class: "label" }, "Warnings") : "",
+          warnings.map((w) => h("p", { class: "flags" }, `⚑ ${w.detail}`)),
           h("p", {}, h("a", { href: `#/inbox/${encodeURIComponent(p.invoiceId)}` }, "Read the email")),
         ],
       },

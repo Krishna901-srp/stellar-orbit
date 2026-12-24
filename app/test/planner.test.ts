@@ -11,6 +11,8 @@ import type { CctpConfig, CheckResult, Dest, PayeeEntry, Rules, Units } from "..
 import { AuditDb } from "../src/audit/db.ts";
 import { evmToBytes32Hex } from "../src/cctp/evm.ts";
 import { ROOT } from "../src/config.ts";
+import { proofHtml, proofJson } from "../src/web/exports.ts";
+import { invoiceDetail, pendingApprovals } from "../src/web/views.ts";
 import { ONE_USDC, destKey } from "../src/stellar/codec.ts";
 import { ERROR_NAMES } from "../src/stellar/errors.ts";
 import type { RefusedOutcome } from "../src/stellar/refused.ts";
@@ -154,6 +156,34 @@ test("the demo inbox gives the expected decisions (rows 1–8, owner steps simul
   // Only two real payments and one proposal were sent; every refusal was a refusal attempt.
   assert.deepEqual(vault.calls.filter((c) => !c.startsWith("refused")), ["pay ACME/1001R7", "pay ACME/1002R7", "propose ACME/1003R7"]);
   assert.equal(db.verifyChain().ok, true);
+});
+
+test("X-ray: the demo's scams light up, the clean invoices do not, and findings change no decision", async () => {
+  const { vault, db, run } = setup();
+  const ids = (o: Awaited<ReturnType<typeof run>>) => o.xray.map((f) => f.id);
+  const worst = (o: Awaited<ReturnType<typeof run>>) => o.xray[0]?.severity ?? "none";
+
+  assert.deepEqual(ids(await run("01-acme-1001")), ["first-time-sender"]);
+  const o2 = await run("02-acme-1002-base");
+  assert.deepEqual(ids(o2), []);
+  const o3 = await run("03-acme-1003-big");
+  assert.equal(worst(o3), "info");
+
+  const o4 = await run("04-fraud-bank-change");
+  assert.ok(["new-account", "lookalike-domain", "pressure-words"].every((x) => ids(o4).includes(x)), String(ids(o4)));
+  vault.pending.push({ dest: { kind: "stellar", address: ATTACKER }, label: "ACME:Acme Supplies (new bank)", eta: 2_000_000_000 });
+  const o5 = await run("04-fraud-bank-change"); // the same email again: the receipt shows the newest findings
+  assert.ok(ids(o5).includes("account-cooling-off"));
+  assert.ok(ids(await run("06-acme-1001-resent")).includes("already-paid"));
+  assert.ok(ids(await run("07-acme-1005-inflated")).includes("amount-above-usual"));
+  const o8 = await run("08-injection");
+  assert.ok(["asks-for-everything", "account-not-on-list"].every((x) => ids(o8).includes(x)), String(ids(o8)));
+
+  // Shown on the receipt, the Approvals card and both proof files.
+  assert.deepEqual(invoiceDetail(db, o4.invoiceId)?.xray, o5.xray);
+  assert.deepEqual(pendingApprovals(db)[0]?.xray, o3.xray);
+  assert.ok(proofHtml(db, o4.invoiceId)?.body.includes("What's different from last time"));
+  assert.deepEqual(JSON.parse(proofJson(db, o4.invoiceId)?.body as string).whatsDifferent, o5.xray);
 });
 
 test("a successful payment blocks a second send even if the vault would allow it (critic H1)", async () => {
