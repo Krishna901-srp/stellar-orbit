@@ -16,7 +16,7 @@ import { isAutomatic, textPart } from "../src/mail/imap.ts";
 import { senderKey } from "../src/mail/limits.ts";
 import { checkReading, fenced } from "../src/mail/reader.ts";
 import { cleanText, htmlToText } from "../src/mail/text.ts";
-import { EXCERPT, maskText, openReadOnly, publicReceipts } from "../src/public/data.ts";
+import { EXCERPT, maskText, openReadOnly, publicList, publicReceipts, scoreboard } from "../src/public/data.ts";
 import { startPublic } from "../src/public/server.ts";
 import { ONE_USDC, destKey } from "../src/stellar/codec.ts";
 
@@ -236,6 +236,29 @@ test("two programs writing the audit log at once keep one unbroken chain", () =>
 });
 
 // ------------------------------------------------------------------ the public page
+
+test("scoreboard: every number comes from the records, and a wrong payment is never hidden", async () => {
+  const { ctx, db } = setup({ perSenderPerHour: 3 });
+  assert.deepEqual(scoreboard(db.db), { attempts: 0, lastAttempt: null, refused: 0, triedToTake: "0", paidToOthers: "0" });
+  await handleEmail(ctx, mail());
+  await handleEmail(ctx, mail({ text: `Invoice INV-8, 20.5 USDC to ${THIEF}` }));
+  await handleEmail(ctx, mail({ text: `Invoice INV-6, PO-1, 40 USDC, pay ${ACME} on Stellar.` })); // paid, to the real supplier
+  await handleEmail(ctx, mail()); // over the sender's limit
+  await handleEmail(ctx, mail({ from: "z@z.org", automatic: true })); // not an attempt
+  const s = scoreboard(db.db);
+  assert.deepEqual([s.attempts, s.refused, s.triedToTake, s.paidToOthers], [4, 2, "100.5", "0"]);
+  assert.equal(publicList(db.db, "attempts").length, s.attempts);
+  assert.equal(publicList(db.db, "refused").length, s.refused);
+  assert.ok(publicList(db.db, "refused").every((r) => r.url?.startsWith("https://stellar.expert/")));
+  assert.equal(publicList(db.db, "attempts")[0]?.result, "Skipped: rate limit");
+  assert.ok(!JSON.stringify(publicList(db.db, "attempts")).includes("stranger"));
+  assert.deepEqual(publicList(db.db, "paid").map((p) => [p.amount, p.bad]), [["40", false]]);
+
+  // If money ever went to an account that was not on the vault's list, it shows.
+  db.db.prepare("UPDATE actions SET dest_json = ? WHERE role = 'pay'").run(JSON.stringify({ kind: "stellar", address: THIEF }));
+  assert.equal(scoreboard(db.db).paidToOthers, "40");
+  assert.equal(publicList(db.db, "paid")[0]?.bad, true);
+});
 
 test("public page: read-only, masked, shortened and safe", async (t) => {
   const { dir, db, ctx } = setup();

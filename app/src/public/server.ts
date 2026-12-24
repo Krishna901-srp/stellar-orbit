@@ -7,7 +7,7 @@ import http from "node:http";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { loadPublicConfig, type PublicConfig, ROOT } from "../config.ts";
-import { inboxAge, openReadOnly, publicReceipts } from "./data.ts";
+import { inboxAge, openReadOnly, publicList, publicReceipts, scoreboard } from "./data.ts";
 
 /** The only files it can serve. */
 const FILES: Record<string, [file: string, type: string]> = {
@@ -42,7 +42,10 @@ export async function startPublic(cfg: PublicConfig = loadPublicConfig(), opts: 
   const db: DatabaseSync = openReadOnly(cfg.dataDir);
   const cache = new Map<string, { at: number; body: string }>();
   const data: Record<string, () => unknown> = {
-    "/live.json": () => ({ mailbox: cfg.mailbox, inboxAge: inboxAge(db), receipts: publicReceipts(db) }),
+    "/live.json": () => ({ mailbox: cfg.mailbox, inboxAge: inboxAge(db), score: scoreboard(db), receipts: publicReceipts(db) }),
+    "/attempts.json": () => publicList(db, "attempts"),
+    "/refused.json": () => publicList(db, "refused"),
+    "/paid.json": () => publicList(db, "paid"),
   };
   const server = http.createServer((req, res) => {
     const reply = (status: number, type: string, body: string | Buffer, maxAge = 0) => {

@@ -6,6 +6,25 @@ main { margin: 0 auto; }
 .strip details { margin-top: 12px; }
 .strip summary { cursor: pointer; font-family: var(--head); font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--soft); min-height: 32px; }
 .strip .xray li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.score { width: min(100%, 560px); box-sizing: border-box; }
+.score a { color: inherit; text-decoration: none; display: block; min-height: 40px; }
+.score a:hover, .score a:focus-visible { background: var(--paper-dark); }
+.score .aleader { font-size: 22px; }
+.score .aleader span:last-child { overflow-wrap: anywhere; text-align: right; }
+.score .zero { color: var(--paid); }
+.score .notzero { color: #fff; background: var(--void); }
+.list table { width: 100%; border-collapse: collapse; font-size: 20px; }
+.list th { text-align: left; font-family: var(--head); font-size: 15px; font-weight: 500; }
+.list td, .list th { padding: 6px 8px 6px 0; vertical-align: top; overflow-wrap: anywhere; }
+.list tbody tr { border-top: 2px dotted var(--paper-dark); }
+.list .bad { color: var(--void); }
+.list { width: 100%; box-sizing: border-box; }
+@media (max-width: 900px) {
+  .side { order: -1; }
+}
 @media (max-width: 640px) {
   .strip { width: calc(100% - 32px); }
+  .score .aleader { font-size: 19px; }
+  .score, .list { margin-left: 0; margin-right: 0; padding: 14px; }
+  .list th:first-child, .list td:first-child { white-space: nowrap; }
 }

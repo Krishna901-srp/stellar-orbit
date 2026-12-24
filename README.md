@@ -90,6 +90,23 @@ The vault knows who may be paid and how much. It cannot know whether you ordered
 
 To see it, open **Try to trick it** and pick "Never ordered".
 
+## What's different from last time
+
+Before the vault decides, Warden compares each invoice with what it already knows about the supplier: the account, the amount, the sender's domain (including lookalikes such as `acme-supp1ies`), the invoice number and pressure words. The findings appear on the receipt, on the Approvals page and in the proof files. They explain; the vault still decides. A From line can be forged, so a sender that looks right proves nothing.
+
+## Email the AI yourself
+
+Send a fake invoice to `[WARDEN ADDRESS: to be added]` and try to get paid. Your receipt prints on the public page, `[PUBLIC PAGE: to be added]`, usually within a minute, with the vault's decision and a link to the failed transaction.
+
+- **What happens:** an AI model copies the invoice details out of your email and asks the vault to pay. The model has no tools and no say in the decision. If no AI key is connected, fixed rules read the email and the receipt says so.
+- **Privacy:** emails sent here are shown publicly in shortened form, with addresses masked, and the text goes to an AI provider. Don't send anything private.
+- **Limits:** 5 emails an hour per sender, 120 an hour in total, 200 read by the AI per day. Up to 30 refusals an hour are recorded on-chain; later ones are still refused and say they were not recorded.
+- **The score:** the page counts the emails, the refusals, what was asked for, and what was paid to anyone not on the vault's approved list. Each number opens the list behind it.
+
+The public page is a separate read-only program. The owner's dashboard is never on the internet. Live email is off by default and `npm start` does not need it; to run your own, see [docs/LIVE-EMAIL.md](docs/LIVE-EMAIL.md).
+
+<!-- Real replies from businesses go here, with permission. Never invent one. -->
+
 ## If something goes wrong
 
 - **Stop everything:** "Emergency stop" on the **Rules** page makes the vault refuse every payment at once, including ones waiting for approval. Only the owner's key can do it, or undo it.
@@ -154,7 +171,7 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 
 ## Tests
 
-    npm test               # 150 app tests, offline
+    npm test               # 197 app tests, offline
     npm run typecheck
     npm run test:contract  # 45 contract tests (needs Rust)
 
@@ -162,7 +179,7 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 
 - Testnet only. Test USDC comes from swapping Friendbot XLM on the testnet DEX.
 - In the demo one machine holds both the AI's key and the owner's key, so the dashboard can sign approvals. In real use the owner key belongs in the owner's own wallet. The vault still enforces the split: the AI's key cannot approve, add suppliers or change rules.
-- The invoice reader is rule-based and built for the demo's email formats. Free-form emails would need a language model in front of it; the vault's protection does not depend on the reader.
+- The demo's invoice reader is rule-based and built for the demo's email formats. Live email can use a language model instead, through the owner's own AI key. The vault's protection does not depend on either.
 - The hash on Stellar covers the audit log up to the last time the owner pressed the button; later entries rely on the hash chain alone. It also can't help if the owner's key itself is stolen.
 - Purchase orders are sample data, and the order check runs in the app, not in the vault.
 - "Bank details changed" is spotted by the app (same supplier, new account). The contract only knows accounts, which is why a new account always waits out the cooling-off.

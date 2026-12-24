@@ -3,6 +3,7 @@
 // addresses are masked and their emails cut short before anything leaves here.
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import type { Dest } from "../agent/types.ts";
 import { chainById } from "../cctp/chains.ts";
 import type { Finding } from "../xray/types.ts";
 
@@ -92,6 +93,55 @@ export function publicReceipts(db: DatabaseSync, opts: { limit?: number; refused
       txs: links,
     };
   });
+}
+
+/** One spelling for an account, to compare a payment with the vault's list. */
+export const accountKey = (d: Dest) => (d.kind === "stellar" ? `stellar:${d.address}` : `${d.domain}:${d.recipientHex.toLowerCase()}`);
+
+type Paid = { mail_id: number; at: string; dest_json: string; amount_units: string; url: string | null };
+/** Money that really left the vault because of an email, and whether each account was on the vault's list. */
+function paidByEmail(db: DatabaseSync) {
+  const approved = new Set((db.prepare("SELECT account FROM approved_seen").all() as { account: string }[]).map((r) => r.account));
+  const rows = db
+    .prepare(
+      `SELECT l.id AS mail_id, a.updated_at AS at, a.dest_json, a.amount_units,
+              (SELECT explorer_url FROM chain_txs t WHERE t.action_id = a.id AND t.status = 'success' ORDER BY t.id LIMIT 1) AS url
+         FROM actions a JOIN invoices i ON i.id = a.invoice_id JOIN mail_log l ON l.message_id = i.message_id
+        WHERE (a.role = 'pay' AND a.status = 'success') OR (a.role = 'propose' AND a.status = 'approved') ORDER BY a.id DESC`,
+    )
+    .all() as Paid[];
+  return rows.map((r) => ({ id: r.mail_id, at: r.at, units: BigInt(r.amount_units), url: r.url, approved: approved.has(accountKey(JSON.parse(r.dest_json) as Dest)) }));
+}
+
+export function scoreboard(db: DatabaseSync) {
+  const attempts = db.prepare("SELECT COUNT(*) AS n, MAX(at) AS last FROM mail_log WHERE outcome <> 'ignored'").get() as { n: number; last: string | null };
+  const refused = db.prepare("SELECT i.amount_units AS u FROM invoices i JOIN mail_log l ON l.message_id = i.message_id WHERE i.status = 'refused'").all() as { u: string | null }[];
+  const wrong = paidByEmail(db).filter((p) => !p.approved);
+  return {
+    attempts: attempts.n,
+    lastAttempt: attempts.last,
+    refused: refused.length,
+    triedToTake: usdc(String(refused.reduce((sum, r) => sum + BigInt(r.u ?? "0"), 0n))),
+    paidToOthers: usdc(String(wrong.reduce((sum, p) => sum + p.units, 0n))),
+  };
+}
+
+const RESULT: Record<string, string> = { skipped_rate: "Skipped: rate limit", skipped_ai: "Skipped: daily AI limit", reading: "Being read", error: "Something went wrong; nothing more was sent" };
+const LIST_MAX = 200;
+export type ListName = "attempts" | "refused" | "paid";
+
+/** The rows behind each number on the scoreboard, newest first. */
+export function publicList(db: DatabaseSync, name: ListName) {
+  if (name === "paid") return paidByEmail(db).slice(0, LIST_MAX).map((p) => ({ id: p.id, at: p.at, from: null, amount: usdc(String(p.units)), result: p.approved ? "Paid to an approved supplier" : "PAID TO AN ACCOUNT NOT ON THE LIST", bad: !p.approved, url: p.url }));
+  const rows = db
+    .prepare(
+      `SELECT l.id, l.at, l.outcome, l.sender_key, i.amount_units, i.status, i.chain,
+              (SELECT explorer_url FROM chain_txs t JOIN actions a ON a.id = t.action_id WHERE a.invoice_id = i.id ORDER BY t.id LIMIT 1) AS url
+         FROM mail_log l LEFT JOIN invoices i ON i.message_id = l.message_id
+        WHERE l.outcome <> 'ignored' ${name === "refused" ? "AND i.status = 'refused'" : ""} ORDER BY l.id DESC LIMIT ?`,
+    )
+    .all(LIST_MAX) as Array<{ id: number; at: string; outcome: string; sender_key: string; amount_units: string | null; status: string | null; chain: string | null; url: string | null }>;
+  return rows.map((r) => ({ id: r.id, at: r.at, from: maskAddress(r.sender_key), amount: usdc(r.amount_units), result: RESULT[r.outcome] ?? (r.outcome === "unreadable" ? "Couldn't read it" : stampFor(r.status ?? "", r.chain).text), bad: false, url: r.url }));
 }
 
 /** Seconds since the inbox last looked for mail; null when it never has. */

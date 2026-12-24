@@ -5,6 +5,7 @@ import { processMessage, type Outcome, type PlannerCtx } from "../agent/planner.
 import type { AiCall, Deps } from "../ai/providers.ts";
 import { sha256 } from "../audit/db.ts";
 import type { MailConfig } from "../config.ts";
+import { accountKey } from "../public/data.ts";
 import { overAiDay, overProofs, overRate, senderKey } from "./limits.ts";
 import { readWithAi } from "./reader.ts";
 import { cleanText, oneLine } from "./text.ts";
@@ -97,6 +98,9 @@ export async function handleEmail(ctx: MailCtx, mail: RawMail): Promise<{ outcom
       if (terms) db.db.prepare("UPDATE mail_log SET terms = ? WHERE message_id = ?").run(terms, id);
     } else db.db.prepare("UPDATE mail_log SET reader = 'rules' WHERE message_id = ?").run(id);
 
+    for (const p of await ctx.planner.vault.allowlist()) {
+      db.db.prepare("INSERT OR IGNORE INTO approved_seen(account, label, first_seen) VALUES (?, ?, ?)").run(accountKey(p.dest), p.label, new Date().toISOString());
+    }
     const capped = ctx.proveRefusals && overProofs(db, ctx.mail);
     const planner: PlannerCtx = { ...ctx.planner, proveRefusals: ctx.proveRefusals && !capped, ...(capped ? { notProved: "checked, not recorded on-chain (hourly limit)" } : {}) };
     const result = await processMessage(planner, msg, { source: "email", runId: null, ...(extracted ? { extracted } : {}) });

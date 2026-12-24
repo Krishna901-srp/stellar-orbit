@@ -114,6 +114,9 @@ CREATE TABLE IF NOT EXISTS mail_log (
   note       TEXT
 );
 CREATE INDEX IF NOT EXISTS mail_at ON mail_log(at);
+-- Every account seen on the vault's own approved list while emails were handled.
+-- The public scoreboard checks each payment against this, not against what Warden says it did.
+CREATE TABLE IF NOT EXISTS approved_seen (account TEXT PRIMARY KEY, label TEXT NOT NULL, first_seen TEXT NOT NULL);
 
 CREATE TABLE IF NOT EXISTS approvals (
   id         INTEGER PRIMARY KEY,
