@@ -12,6 +12,7 @@ import { trackCctp } from "../app/src/cctp/iris.ts";
 import { loadConfig } from "../app/src/config.ts";
 import { handleEmail } from "../app/src/mail/handle.ts";
 import { Inbox } from "../app/src/mail/imap.ts";
+import { mailer } from "../app/src/mail/smtp.ts";
 import { readState } from "../app/src/ops/state.ts";
 import { friendlyError } from "../app/src/stellar/errors.ts";
 import { sleep, StellarClient } from "../app/src/stellar/tx.ts";
@@ -36,6 +37,7 @@ const client = new StellarClient(cfg);
 const db = AuditDb.open(cfg.dataDir);
 // Emails that were being handled when Warden last stopped: never retried, but not left hanging.
 db.db.prepare("UPDATE mail_log SET outcome = 'error', note = 'Warden stopped while handling this' WHERE outcome = 'reading'").run();
+const send = mailer(cfg.mail, cfg.secrets.mailPass);
 const inbox = new Inbox(cfg.mail, cfg.secrets.mailPass, db);
 
 let xlmAt = 0;
@@ -67,7 +69,7 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
-say(`Reading ${cfg.mail.user} every ${EVERY_MS / 1000} s. ${loadAi(cfg.dataDir) ? "An AI model reads the emails" : "No AI key is set, so fixed rules read the emails"}. Ctrl+C stops it.`);
+say(`Reading ${cfg.mail.user} every ${EVERY_MS / 1000} s. ${loadAi(cfg.dataDir) ? "An AI model reads the emails" : "No AI key is set, so fixed rules read the emails"}. ${send ? "New bank details are confirmed by email with suppliers that have an address on file" : "Confirm-by-email is off (no WARDEN_SMTP_HOST)"}. Ctrl+C stops it.`);
 let failures = 0;
 while (!stop) {
   try {
@@ -86,6 +88,7 @@ while (!stop) {
           },
           proveRefusals: now.proveRefusals,
           mail: now.mail,
+          send,
           ai: ai ? { provider: ai.provider, key: ai.key, model: ai.model } : null,
         },
         mail,

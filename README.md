@@ -94,6 +94,10 @@ To see it, open **Try to trick it** and pick "Never ordered".
 
 Before the vault decides, Warden compares each invoice with what it already knows about the supplier: the account, the amount, the sender's domain (including lookalikes such as `acme-supp1ies`), the invoice number and pressure words. The findings appear on the receipt, on the Approvals page and in the proof files. They explain; the vault still decides. A From line can be forged, so a sender that looks right proves nothing.
 
+## Asking the supplier
+
+When an email wants a known supplier paid at a new account, Warden can email the supplier at the address the owner put on file, never at an address from that email. The supplier replies with a one-time code: `CONFIRM` or `NOT ME`. The owner sees the answer on the Approvals page. It never moves money: a new account still needs the owner and still waits out the cooling-off. Off until a mail server and an address are set; see [docs/LIVE-EMAIL.md](docs/LIVE-EMAIL.md).
+
 ## Email the AI yourself
 
 Send a fake invoice to `[WARDEN ADDRESS: to be added]` and try to get paid. Your receipt prints on the public page, `[PUBLIC PAGE: to be added]`, usually within a minute, with the vault's decision and a link to the failed transaction.
@@ -171,7 +175,7 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 
 ## Tests
 
-    npm test               # 197 app tests, offline
+    npm test               # 207 app tests, offline
     npm run typecheck
     npm run test:contract  # 45 contract tests (needs Rust)
 

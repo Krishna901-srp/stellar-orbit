@@ -12,7 +12,8 @@ import { labelName, labelSlug, loadSuppliers, rememberSupplier } from "../agent/
 import { type AssistantCtx, cleanTurns, converse, MAX_TEXT, MAX_TURNS } from "../ai/assistant.ts";
 import { AiError, listModels, pickModel, providerById, PROVIDERS } from "../ai/providers.ts";
 import { cleanKey, forgetAi, loadAi, publicAi, saveAi } from "../ai/settings.ts";
-import { type Checked, describe, type Draft, FIELD_ORDER, RULE_FIELDS, rulesDraft, SUPPLIER_CHAINS, supplierDraft } from "../human/changes.ts";
+import { type Checked, describe, type Draft, FIELD_ORDER, RULE_FIELDS, rulesDraft, SUPPLIER_CHAINS, removeDraft, supplierDraft, supplierEmailDraft } from "../human/changes.ts";
+import { confirmations, contactOf, setContact } from "../mail/confirm.ts";
 import { diffRules } from "../rules/parse.ts";
 import { formatDuration } from "../stellar/errors.ts";
 import type { Dest, PayeeEntry, Rules } from "../agent/types.ts";
@@ -162,6 +163,12 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
     };
   }
 
+  /** One line per supplier: the email address on file, if any. */
+  function contactList(all: PayeeEntry[]) {
+    const bySlug = new Map(all.flatMap((p) => (labelSlug(p.label) ? [[labelSlug(p.label) as string, labelName(p.label)] as const] : [])).reverse());
+    return [...bySlug].map(([slug, name]) => ({ slug, name, email: contactOf(db, slug) }));
+  }
+
   async function findPayee(dest: unknown): Promise<PayeeEntry> {
     if (!dest || typeof dest !== "object") throw new HttpError(400, "dest is required");
     const key = (() => {
@@ -273,13 +280,17 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
       /^\/api\/approvals$/,
       async () => {
         const waiting = pendingApprovals(db);
+        const confirmed = confirmations(db);
+        const cooling = confirmed.length ? await vault.pendingAllow() : [];
+        const bankChanges = confirmed.map((c) => ({ ...c, coolingOff: cooling.some((p) => destKey(p.dest) === c.destKey) }));
         // Name the supplier as the VAULT knows the account. The email's own name is only a claim.
         const active = waiting.length ? await vault.allowlist() : [];
         const pending = waiting.map(({ dest, ...p }) => {
           const hit = dest ? active.find((a) => destKey(a.dest) === destKey(dest)) : undefined;
-          return { ...p, supplier: hit ? labelName(hit.label) : null, payTo: dest ? address(dest) : null, payToUrl: dest ? addressUrl(dest) : null };
+          const asked = dest ? confirmed.find((c) => c.destKey === destKey(dest)) : undefined;
+          return { ...p, confirmation: asked ? { tone: asked.tone, text: asked.text } : null, supplier: hit ? labelName(hit.label) : null, payTo: dest ? address(dest) : null, payToUrl: dest ? addressUrl(dest) : null };
         });
-        return { pending, history: decidedApprovals(db) };
+        return { pending, bankChanges, history: decidedApprovals(db) };
       },
     ],
     [
@@ -305,7 +316,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
       /^\/api\/payees$/,
       async () => {
         const [active, cooling] = await Promise.all([vault.allowlist(), vault.pendingAllow()]);
-        return { active: active.map((p) => payeeView(p, active)), coolingOff: cooling.map((p) => payeeView(p, active)), serverTime: Math.floor(Date.now() / 1000), chains: SUPPLIER_CHAINS };
+        return { active: active.map((p) => payeeView(p, active)), coolingOff: cooling.map((p) => payeeView(p, active)), serverTime: Math.floor(Date.now() / 1000), chains: SUPPLIER_CHAINS, contacts: contactList([...active, ...cooling]) };
       },
     ],
     [
@@ -509,7 +520,26 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
       /^\/api\/changes\/supplier$/,
       async (_m, body) => {
         const ctx = await vaultNow();
-        return keepDraft(checked(supplierDraft(body, ctx.active, ctx.cooling)), "Supplier form on the dashboard", ctx);
+        const draft = checked(supplierDraft(body, ctx.active, ctx.cooling));
+        // A second account for a known supplier must not quietly replace who we ask about it.
+        if (draft.email && contactOf(db, draft.slug)) throw new HttpError(400, `${draft.name} already has an email on file. Leave it empty here, or change it under "Email on file".`);
+        return keepDraft(draft, "Supplier form on the dashboard", ctx);
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/changes\/supplier-email$/,
+      async (_m, body) => {
+        const ctx = await vaultNow();
+        return keepDraft(checked(supplierEmailDraft(body, typeof body.slug === "string" ? contactOf(db, body.slug) : null, ctx.active, ctx.cooling)), "Email on file, dashboard", ctx);
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/changes\/remove-account$/,
+      async (_m, body) => {
+        const [p, ctx] = await Promise.all([findPayee(body.dest), vaultNow()]);
+        return keepDraft(checked(removeDraft(p.dest, ctx.active, ctx.cooling)), "Bank change on the Approvals page", ctx);
       },
     ],
     [
@@ -527,10 +557,20 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
           const r = await ownerAction(() => owner.setRules(d.next, kept.text, "dashboard"));
           return { ok: true, tx: r, message: r.eta ? `Saved. Today's rules stay in force until you apply this on the Rules page, after the ${formatDuration(ctx.timelockSecs)} cooling-off.` : "Done. The vault enforces the new rules now." };
         }
+        if (d.kind === "supplier_email") {
+          if (contactOf(db, d.slug) !== d.from) throw new HttpError(409, "The email on file changed since you reviewed this. Review it again.");
+          setContact(db, d.slug, d.to);
+          db.audit("supplier_email_set", { slug: d.slug, email: d.to, channel: "dashboard" });
+          return { ok: true, message: d.to ? `Saved. Warden will ask ${d.name} at ${d.to} when an email wants new bank details.` : `Removed. Warden can't ask ${d.name} by email any more.` };
+        }
         const known = [...ctx.active, ...ctx.cooling].some((p) => destKey(p.dest) === destKey(d.dest));
         if (d.kind === "add_supplier") {
           if (known) throw new HttpError(409, "That account is already on your list.");
           const r = await ownerAction(() => owner.queuePayee(d.dest, d.label, "dashboard"));
+          if (d.email && !contactOf(db, d.slug)) {
+            setContact(db, d.slug, d.email);
+            db.audit("supplier_email_set", { slug: d.slug, email: d.email, channel: "dashboard" });
+          }
           rememberSupplier(addedSuppliers, d.slug, d.name);
           const hit = suppliers.find((x) => x.slug === d.slug);
           if (hit) {

@@ -24,7 +24,8 @@ main { margin: 0 auto; }
 }
 @media (max-width: 640px) {
   .strip { width: calc(100% - 32px); }
-  .score .aleader { font-size: 19px; }
+  .score .aleader { font-size: 19px; flex-wrap: wrap; }
+  .score .aleader span:last-child { margin-left: auto; white-space: normal; }
   .score, .list { margin-left: 0; margin-right: 0; padding: 14px; }
   .list th:first-child, .list td:first-child { white-space: nowrap; }
 }

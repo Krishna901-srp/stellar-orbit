@@ -6,6 +6,7 @@ import type { AiCall, Deps } from "../ai/providers.ts";
 import { sha256 } from "../audit/db.ts";
 import type { MailConfig } from "../config.ts";
 import { accountKey } from "../public/data.ts";
+import { askSupplier, type SendMail, takeReply } from "./confirm.ts";
 import { overAiDay, overProofs, overRate, senderKey } from "./limits.ts";
 import { readWithAi } from "./reader.ts";
 import { cleanText, oneLine } from "./text.ts";
@@ -32,6 +33,8 @@ export interface MailCtx {
   /** Null when no AI key is set: the fixed rules read the email instead, and the receipt says so. */
   ai: AiCall | null;
   aiDeps?: Deps;
+  /** Sends confirm-by-email messages. Null or missing: that feature is off. */
+  send?: SendMail | null;
 }
 
 export const UNREADABLE = "Couldn't read this email. Nothing was sent.";
@@ -49,6 +52,12 @@ export async function handleEmail(ctx: MailCtx, mail: RawMail): Promise<{ outcom
     return { outcome, why };
   };
 
+  // An answer to "was this you?" is not an invoice, whoever sent it: it is never read by the AI or shown publicly.
+  const reply = mail.automatic ? null : takeReply(db, mail.from, cleanText(mail.text));
+  if (reply) {
+    log("ignored");
+    return { outcome: "ignored", why: `confirmation reply: ${reply}` };
+  }
   // Never answer or act on our own mail, or on robots: that is how mail loops start.
   if (mail.automatic || !/@/.test(sender) || sender === senderKey(ctx.mail.user)) {
     log("ignored");
@@ -98,13 +107,15 @@ export async function handleEmail(ctx: MailCtx, mail: RawMail): Promise<{ outcom
       if (terms) db.db.prepare("UPDATE mail_log SET terms = ? WHERE message_id = ?").run(terms, id);
     } else db.db.prepare("UPDATE mail_log SET reader = 'rules' WHERE message_id = ?").run(id);
 
-    for (const p of await ctx.planner.vault.allowlist()) {
+    const active = await ctx.planner.vault.allowlist();
+    for (const p of active) {
       db.db.prepare("INSERT OR IGNORE INTO approved_seen(account, label, first_seen) VALUES (?, ?, ?)").run(accountKey(p.dest), p.label, new Date().toISOString());
     }
     const capped = ctx.proveRefusals && overProofs(db, ctx.mail);
     const planner: PlannerCtx = { ...ctx.planner, proveRefusals: ctx.proveRefusals && !capped, ...(capped ? { notProved: "checked, not recorded on-chain (hourly limit)" } : {}) };
     const result = await processMessage(planner, msg, { source: "email", runId: null, ...(extracted ? { extracted } : {}) });
     set(result.status === "error" ? "error" : "done");
+    await askSupplier(db, result, { sender: msg.from, replyTo: msg.replyTo ?? null }, active, ctx.send ?? null);
     return { outcome: result.status === "error" ? "error" : "done", result };
   } catch (e) {
     set("error", (e as Error).message.slice(0, 300));

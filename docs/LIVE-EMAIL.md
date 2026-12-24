@@ -45,6 +45,17 @@ Only the public page's port may be tunnelled. With Cloudflare's `cloudflared` in
 
 It prints a public address. That address changes each time; for a fixed one, log in to Cloudflare yourself and use a named tunnel. `npm run public` refuses to start if its port is the dashboard's.
 
+## 5. Confirm new bank details by email (optional)
+
+When an email asks to pay a known supplier at a new account, Warden can ask that supplier "was this you?".
+
+1. Set `WARDEN_SMTP_HOST` (see step 1) and restart `npm run inbox`.
+2. In the dashboard, open Suppliers, and under "Email on file" enter an address for the supplier. **Only use a mailbox you control, never a real company's.** Use a different mailbox from Warden's own: replies count only if they come from exactly the address on file, and most mail apps answer a `+tag` address from the plain one.
+
+Warden emails that address a 6-digit code, at most once per supplier per day. The supplier replies `CONFIRM 123456` or `NOT ME 123456`. The answer appears on the Approvals page. The code works once, for 48 hours, and five wrong codes switch it off.
+
+The answer only informs you. It never pays, approves or shortens a cooling-off. A From line can be forged, so the code is what matters, and for a real change you should still call the supplier.
+
 ## Limits
 
 | Setting | Default | What happens above it |

@@ -267,6 +267,19 @@ function summarise(kind: string, d: Record<string, unknown>): { actor: string; t
       return d.ok === false ? { actor: "you", text: "Tried to allow payments again; the transaction failed", tone: "refused" } : { actor: "you", text: "Allowed payments again", tone: "paid" };
     case "agent_replaced":
       return d.ok === false ? { actor: "you", text: "Tried to replace the AI's key; the transaction failed", tone: "refused" } : { actor: "you", text: "Replaced the AI's key; the old one no longer works", tone: "paid" };
+    case "supplier_email_set":
+      return { actor: "you", text: d.email ? `Set the email on file for ${s("slug")}` : `Removed the email on file for ${s("slug")}`, tone: "held" };
+    case "confirm_asked":
+      return { actor: "inbox", text: `Asked ${s("slug")} at their address on file about a new account ending ${s("account")}`, tone: "waiting" };
+    case "confirm_yes":
+      return { actor: "supplier", text: `${s("slug")} confirmed the new account ending ${s("account")}`, tone: "paid" };
+    case "confirm_no":
+      return { actor: "supplier", text: `${s("slug")} says the new account ending ${s("account")} is NOT theirs`, tone: "refused" };
+    case "confirm_locked":
+      return { actor: "inbox", text: `Too many wrong codes for ${s("slug")}: email answers no longer count`, tone: "refused" };
+    case "confirm_not_asked":
+    case "confirm_failed":
+      return { actor: "inbox", text: `Could not ask ${s("slug")} by email: ${s("why")}`, tone: "held" };
     case "mail_skipped":
       return { actor: "inbox", text: `Did not read an email (${s("why")})`, tone: "held" };
     case "mail_unreadable":

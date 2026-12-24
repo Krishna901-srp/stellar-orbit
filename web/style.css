@@ -525,3 +525,10 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li + li { margin-top: 8px;
   .desk-row .receipt { width: 100%; margin-right: 16px; }
   .stamps { flex-direction: row; }
 }
+
+/* ---------------------------------------------------------------- confirm by email */
+.icard.alarm { outline: 4px solid var(--void); }
+.mail-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto; gap: 8px 16px; align-items: center; margin-top: 12px; }
+@media (max-width: 640px) {
+  .mail-row { grid-template-columns: minmax(0, 1fr); }
+}

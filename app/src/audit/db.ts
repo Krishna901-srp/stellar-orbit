@@ -118,6 +118,23 @@ CREATE INDEX IF NOT EXISTS mail_at ON mail_log(at);
 -- The public scoreboard checks each payment against this, not against what Warden says it did.
 CREATE TABLE IF NOT EXISTS approved_seen (account TEXT PRIMARY KEY, label TEXT NOT NULL, first_seen TEXT NOT NULL);
 
+-- Where to ask a supplier "was this you?". Typed in by the owner, never learned from an email.
+CREATE TABLE IF NOT EXISTS supplier_contacts (slug TEXT PRIMARY KEY, email TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS confirmations (
+  id           INTEGER PRIMARY KEY,
+  at           TEXT NOT NULL,
+  slug         TEXT NOT NULL,
+  name         TEXT NOT NULL,
+  invoice_id   TEXT NOT NULL REFERENCES invoices(id),
+  dest_json    TEXT NOT NULL,
+  amount_units TEXT,
+  sent_to      TEXT NOT NULL,
+  code         TEXT NOT NULL,
+  status       TEXT NOT NULL CHECK (status IN ('sent','failed','confirmed','denied','locked','same_address')),
+  wrong        INTEGER NOT NULL DEFAULT 0,
+  answered_at  TEXT
+);
+
 CREATE TABLE IF NOT EXISTS approvals (
   id         INTEGER PRIMARY KEY,
   action_id  INTEGER NOT NULL REFERENCES actions(id),

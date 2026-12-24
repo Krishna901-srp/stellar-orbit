@@ -67,13 +67,14 @@ const EFFECT = { stricter: ["paid", "Stricter"], looser: ["waiting", "Looser"], 
 /** The one place a change is shown before it is signed. Nothing happens until Confirm.
  *  A change that loosens anything (or adds a payee) needs two clicks. */
 function reviewCard(rv, ctx, { onDone, onCancel } = {}) {
+  const unsigned = rv.kind === "supplier_email"; // Warden's own record: no transaction
   const out = h("div", { "aria-live": "polite" });
-  const confirm = h("button", { class: "btn go", type: "button" }, h("span", { class: "lbl" }, "Confirm and sign"));
+  const confirm = h("button", { class: "btn go", type: "button" }, h("span", { class: "lbl" }, unsigned ? "Confirm" : "Confirm and sign"));
   const back = h("button", { class: "btn quiet", type: "button" }, h("span", { class: "lbl" }, "Not quite"));
   const card = h(
     "section",
     { class: "review", "data-dirty": "1", "aria-label": `Review: ${rv.title}` },
-    h("p", { class: "label" }, "Check this before anything is signed"),
+    h("p", { class: "label" }, unsigned ? "Check this before it is saved" : "Check this before anything is signed"),
     h("h3", {}, rv.title),
     h(
       "table",
@@ -91,7 +92,7 @@ function reviewCard(rv, ctx, { onDone, onCancel } = {}) {
     h("p", {}, h("strong", {}, "When: "), rv.when),
     rv.warnings.map((w) => h("p", { class: "callout warn" }, "⚑ ", w)),
     rv.after.length ? [h("p", { class: "label" }, "Your rules after this"), h("ul", { class: "after" }, rv.after.map((l) => h("li", {}, l)))] : "",
-    h("div", { class: "row section" }, confirm, back, rv.looser ? h("span", { class: "small muted" }, "Press twice: this widens what can be paid.") : ""),
+    h("div", { class: "row section" }, confirm, back, rv.looser ? h("span", { class: "small muted" }, unsigned ? "Press twice to save it." : "Press twice: this widens what can be paid.") : ""),
     out,
   );
   const send = (b) =>
@@ -111,7 +112,7 @@ function reviewCard(rv, ctx, { onDone, onCancel } = {}) {
         if (e instanceof ApiError && [409, 410].includes(e.status)) confirm.disabled = true;
       }
     });
-  if (rv.looser) confirmButton(confirm, "Sure? Sign it", send);
+  if (rv.looser) confirmButton(confirm, unsigned ? "Sure? Save it" : "Sure? Sign it", send);
   else confirm.addEventListener("click", () => send(confirm));
   back.addEventListener("click", () => {
     post(`/api/changes/${rv.id}/cancel`).catch(() => {});
@@ -463,9 +464,10 @@ function stampButton(kind, label) {
 }
 
 export async function approvals(main, ctx) {
-  const { pending, history } = await get("/api/approvals");
+  const { pending, bankChanges = [], history } = await get("/api/approvals");
   clear(main);
   main.append(pageHead("Approvals", "Payments over your approval limit wait here. Stamp SIGN to pay or VOID to refuse. When you sign, the vault checks every rule again before it pays."));
+  if (bankChanges.length) main.append(bankChangeCards(bankChanges, ctx));
   if (!pending.length) {
     main.append(h("div", { class: "box" }, h("p", {}, "Nothing waiting for you.")));
   }
@@ -482,6 +484,7 @@ export async function approvals(main, ctx) {
           h("p", { class: "label" }, "Pays this account"),
           h("p", { class: "mono wrap" }, p.payToUrl ? ext(p.payToUrl, `${p.payTo} ↗`) : (p.payTo ?? "unknown")),
           p.supplier ? "" : h("p", { class: "why" }, "This account is not on your supplier list, so the vault will refuse it."),
+          p.confirmation ? h("p", { class: `callout ${p.confirmation.tone === "wait" ? "" : p.confirmation.tone}` }, p.confirmation.text) : "",
           h("p", { class: "label" }, "The email says it is from"),
           h("p", { class: "wrap" }, p.sender ?? p.claimedName),
           xraySection(p.xray),
@@ -542,6 +545,42 @@ export async function approvals(main, ctx) {
       ),
     );
   }
+}
+
+/** Emails that asked for new bank details, and what the supplier said when asked at their address on file. */
+function bankChangeCards(items, ctx) {
+  const box = h("div", { class: "cardbox" });
+  for (const c of items) {
+    const out = h("div", { "aria-live": "polite" });
+    const card = h(
+      "article",
+      { class: `icard${c.tone === "bad" ? " alarm" : ""}` },
+      h("span", { class: "tab" }, "NEW BANK DETAILS"),
+      h("h3", {}, c.name),
+      h("p", {}, `An email asked to pay ${c.amount ? usdc(c.amount) : "them"} at `, h("span", { class: "mono" }, c.account), ` on ${c.chain}.`),
+      h("p", { class: `callout ${c.tone === "wait" ? "" : c.tone}` }, c.text),
+      h("p", { class: "small muted" }, `Address on file: ${c.sentTo} · ${timeAgo(c.answeredAt ?? c.at)}`),
+      h("p", { class: "small muted" }, "This never moves money. A new account still waits out the full cooling-off."),
+      h("div", { class: "row" }, h("a", { class: "btn quiet", href: `#/inbox/${encodeURIComponent(c.invoiceId)}` }, "Read the email")),
+      out,
+    );
+    if (c.coolingOff && c.tone !== "good") {
+      const drop = h("button", { class: `btn ${c.tone === "bad" ? "bad" : ""}`, type: "button" }, h("span", { class: "lbl" }, "Remove this new account"));
+      drop.addEventListener("click", () =>
+        busy(drop, "Checking…", async () => {
+          clear(out);
+          try {
+            out.append(reviewCard(await post("/api/changes/remove-account", { dest: c.dest }), ctx, { onDone: () => setTimeout(() => ctx.refresh(), 2500) }));
+          } catch (e) {
+            out.append(errorBox(e));
+          }
+        }),
+      );
+      card.querySelector(".row").prepend(drop);
+    }
+    box.append(card);
+  }
+  return h("section", { class: "section", "aria-label": "New bank details" }, h("h2", {}, "New bank details: did the supplier ask?"), h("div", { class: "section" }, box));
 }
 
 // ------------------------------------------------------------------ suppliers
@@ -626,15 +665,48 @@ export async function suppliers(main, ctx) {
   main.append(
     h("h2", { class: d.coolingOff.length ? "section" : "" }, "Approved accounts"),
     d.active.length ? h("div", { class: "section" }, box) : h("p", { class: "muted section" }, "None yet."),
+    d.contacts?.length ? emailsOnFile(d.contacts, ctx) : "",
     addSupplierForm(d.chains ?? [], ctx),
   );
   return () => timers.forEach(clearInterval);
+}
+
+/** Where Warden asks "was this you?" when an email wants new bank details. */
+function emailsOnFile(contacts, ctx) {
+  const out = h("div", { class: "result", "aria-live": "polite" });
+  const forms = contacts.map((c) => {
+    const id = `mail-${c.slug}`;
+    const input = h("input", { type: "email", id, autocomplete: "off", spellcheck: "false", maxlength: "200", value: c.email ?? "", placeholder: "none on file" });
+    const go = h("button", { class: "btn", type: "submit" }, h("span", { class: "lbl" }, "Review"));
+    const form = h("form", { class: "mail-row", novalidate: true }, h("label", { for: id }, c.name), input, go);
+    markDirty(form);
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      busy(go, "Checking…", async () => {
+        clear(out);
+        try {
+          const rv = await post("/api/changes/supplier-email", { slug: c.slug, email: input.value });
+          out.append(reviewCard(rv, ctx, { onDone: () => setTimeout(() => ctx.refresh(), 2500), onCancel: () => input.focus() }));
+        } catch (err) {
+          out.append(formErrors(err));
+        }
+      });
+    });
+    return form;
+  });
+  return h(
+    "div",
+    { class: "section" },
+    h("div", { class: "form-card" }, h("h3", {}, "Email on file"), h("p", { class: "small muted" }, "When an email asks for new bank details, Warden asks the supplier here, never at the address that sent it. Leave it empty to switch this off."), forms),
+    out,
+  );
 }
 
 function addSupplierForm(chains, ctx) {
   const name = h("input", { type: "text", id: "sup-name", name: "name", autocomplete: "organization", maxlength: "60", required: true, placeholder: "Globex Ltd" });
   const chain = h("select", { id: "sup-chain", name: "chain" }, chains.map((c) => h("option", { value: c.id }, c.name)));
   const address = h("input", { type: "text", id: "sup-addr", name: "address", autocomplete: "off", spellcheck: "false", required: true, placeholder: "G… on Stellar, 0x… on the others" });
+  const email = h("input", { type: "text", id: "sup-email", name: "email", autocomplete: "off", spellcheck: "false", maxlength: "200", placeholder: "optional" });
   const go = h("button", { class: "btn", type: "submit" }, h("span", { class: "lbl" }, "Review"));
   const out = h("div", { class: "result", "aria-live": "polite" });
   const form = h(
@@ -646,6 +718,7 @@ function addSupplierForm(chains, ctx) {
       h("div", {}, h("label", { for: "sup-name" }, "Name"), name),
       h("div", {}, h("label", { for: "sup-chain" }, "Chain"), chain),
       h("div", { class: "wide" }, h("label", { for: "sup-addr" }, "Account address"), address),
+      h("div", { class: "wide" }, h("label", { for: "sup-email" }, "Email on file, for confirming bank changes"), email),
     ),
     h("div", { class: "row section" }, go, h("span", { class: "small muted" }, "Nothing is signed until you confirm on the next step.")),
   );
@@ -655,7 +728,7 @@ function addSupplierForm(chains, ctx) {
     busy(go, "Checking…", async () => {
       clear(out);
       try {
-        const rv = await post("/api/changes/supplier", { name: name.value, chain: chain.value, address: address.value.trim() });
+        const rv = await post("/api/changes/supplier", { name: name.value, chain: chain.value, address: address.value.trim(), email: email.value });
         out.append(reviewCard(rv, ctx, { onDone: () => setTimeout(() => ctx.refresh(), 2500), onCancel: () => name.focus() }));
         out.querySelector("h3")?.scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
       } catch (err) {

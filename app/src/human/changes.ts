@@ -7,6 +7,7 @@ import { StrKey } from "@stellar/stellar-sdk";
 import { labelName, labelSlug, toDest } from "../agent/payees.ts";
 import type { Chain, Dest, PayeeEntry, Rules, Units } from "../agent/types.ts";
 import { CCTP_CHAINS, chainById, domainName } from "../cctp/chains.ts";
+import { cleanEmail } from "../mail/confirm.ts";
 import { bytes32HexToEvm, isEvmAddress } from "../cctp/evm.ts";
 import { type Change, diffRules, type RuleField } from "../rules/parse.ts";
 import { renderRules } from "../rules/render.ts";
@@ -45,6 +46,8 @@ export interface AddSupplierDraft {
   address: string;
   /** Accounts this supplier already has: adding another is how "new bank details" fraud works. */
   existing: string[];
+  /** Optional address on file, for confirming bank changes. */
+  email: string | null;
 }
 export interface RemoveSupplierDraft {
   kind: "remove_supplier";
@@ -54,7 +57,15 @@ export interface RemoveSupplierDraft {
   address: string;
   coolingOff: boolean;
 }
-export type Draft = RulesDraft | AddSupplierDraft | RemoveSupplierDraft;
+/** Kept by Warden, not by the vault: where to ask "was this you?". */
+export interface SupplierEmailDraft {
+  kind: "supplier_email";
+  slug: string;
+  name: string;
+  from: string | null;
+  to: string | null;
+}
+export type Draft = RulesDraft | AddSupplierDraft | RemoveSupplierDraft | SupplierEmailDraft;
 export type Checked<T> = { ok: true; draft: T } | { ok: false; errors: string[] };
 
 const usdc = (f: RuleField, u: Units) => (f === "approvalThreshold" && u <= 1n ? "every payment" : `${fromUnits(u)} USDC`);
@@ -113,7 +124,7 @@ function addressOk(chain: Chain, address: string): string | null {
 const chainOfDest = (d: Dest) => (d.kind === "stellar" ? "Stellar" : domainName(d.domain));
 const addressOfDest = (d: Dest) => (d.kind === "stellar" ? d.address : (bytes32HexToEvm(d.recipientHex) ?? d.recipientHex));
 
-export function supplierDraft(input: { name?: unknown; chain?: unknown; address?: unknown }, active: PayeeEntry[], cooling: PayeeEntry[]): Checked<AddSupplierDraft> {
+export function supplierDraft(input: { name?: unknown; chain?: unknown; address?: unknown; email?: unknown }, active: PayeeEntry[], cooling: PayeeEntry[]): Checked<AddSupplierDraft> {
   const errors: string[] = [];
   const name = cleanName(input.name);
   if (!name) errors.push("Give the supplier a name of 2 to 60 letters or numbers, like Acme Supplies.");
@@ -125,6 +136,9 @@ export function supplierDraft(input: { name?: unknown; chain?: unknown; address?
     const bad = addressOk(chain, address);
     if (bad) errors.push(bad);
   }
+  const wantsEmail = typeof input.email === "string" && input.email.trim() !== "";
+  const email = wantsEmail ? cleanEmail(input.email) : null;
+  if (wantsEmail && !email) errors.push("That isn't an email address. Write one like billing@supplier.com, or leave it empty.");
   if (errors.length || !name || !chain) return { ok: false, errors };
   const dest = toDest(address, chain);
   if (!dest) return { ok: false, errors: ["That address can't be paid on that chain."] };
@@ -153,9 +167,20 @@ export function supplierDraft(input: { name?: unknown; chain?: unknown; address?
       dest,
       chainName: chain === "stellar" ? "Stellar" : (chainById(chain)?.name ?? chain),
       address,
+      email,
       existing: same.map((p) => `${chainOfDest(p.dest)} ${addressOfDest(p.dest)}`),
     },
   };
+}
+
+export function supplierEmailDraft(input: { slug?: unknown; email?: unknown }, onFile: string | null, active: PayeeEntry[], cooling: PayeeEntry[]): Checked<SupplierEmailDraft> {
+  const hit = [...active, ...cooling].find((p) => labelSlug(p.label) !== null && labelSlug(p.label) === input.slug);
+  if (!hit) return { ok: false, errors: ["That supplier isn't on your list."] };
+  const text = typeof input.email === "string" ? input.email.trim() : "";
+  const to = text ? cleanEmail(text) : null;
+  if (text && !to) return { ok: false, errors: ["That isn't an email address. Write one like billing@supplier.com, or leave it empty to remove it."] };
+  if (to === onFile) return { ok: false, errors: ["Nothing would change."] };
+  return { ok: true, draft: { kind: "supplier_email", slug: labelSlug(hit.label) as string, name: labelName(hit.label), from: onFile, to } };
 }
 
 export function removeDraft(dest: Dest, active: PayeeEntry[], cooling: PayeeEntry[]): Checked<RemoveSupplierDraft> {
@@ -198,6 +223,7 @@ export function describe(d: Draft, timelockSecs: number, waiting = false) {
         { label: "Name", from: null, to: d.name, effect: "new" },
         { label: "Chain", from: null, to: d.chainName, effect: "new" },
         { label: "Account", from: null, to: d.address, effect: "new" },
+        ...(d.email ? [{ label: "Email on file", from: null, to: d.email, effect: "new" }] : []),
       ],
       when: `They can be paid after a ${wait} cooling-off. You can cancel any time before that.`,
       warnings: d.existing.length
@@ -205,6 +231,17 @@ export function describe(d: Draft, timelockSecs: number, waiting = false) {
         : ["Check the address with the supplier through a channel you already trust, not just the email that sent it."],
       after: [],
       looser: true,
+    };
+  }
+  if (d.kind === "supplier_email") {
+    return {
+      kind: d.kind,
+      title: d.to ? `Email on file for ${d.name}` : `Remove the email on file for ${d.name}`,
+      items: [{ label: "Email on file", from: d.from, to: d.to, effect: d.to ? "new" : "remove" }],
+      when: "Takes effect as soon as you confirm. This is Warden's own record; nothing changes in the vault.",
+      warnings: d.to ? ["Use an address from a contract or a phone call, never one from an email asking for a change. Whoever reads this mailbox can answer for the supplier.", "This is a test system: only use an address you control, never a real company's."] : [],
+      after: [],
+      looser: d.to !== null,
     };
   }
   return {
