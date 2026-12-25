@@ -52,7 +52,7 @@ main() {
 
   name=$(basename "$url")
   file="$tmp/$name"
-  say "Downloading Warden $tag ($name, about 100 MB)..."
+  say "Downloading Warden $tag ($name, about 110 MB)..."
   curl -fL --progress-bar "$url" -o "$file" || fail "the download failed. Check your internet connection and run the command again."
   curl -fsSL "$url.sha256" -o "$file.sha256" || fail "the release has no checksum for $name, so the download can't be checked."
   want=$(cut -d ' ' -f 1 <"$file.sha256")

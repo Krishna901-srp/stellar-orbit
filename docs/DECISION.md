@@ -1,5 +1,7 @@
 # Warden — decision (plain English)
 
+> **Historical record, written 19–20 Dec 2026 and kept as it was.** What was built since differs (for example, a language model is now used in Ask Warden and live email, rules can be changed in the dashboard, and there is a desktop app). For the system as it is, see [README.md](../README.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Written for Krishna, 20 Dec 2026.
 
 ## What we're building and how (after the architecture review, 20 Dec afternoon)

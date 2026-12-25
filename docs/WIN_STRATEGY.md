@@ -1,5 +1,7 @@
 # Warden — win strategy (WINNING.md, updated after research)
 
+> **Historical record, written 19–20 Dec 2026 and kept as it was.** What was built since differs (for example, a language model is now used in Ask Warden and live email, rules can be changed in the dashboard, and there is a desktop app). For the system as it is, see [README.md](../README.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+
 > Updated 20 Dec after Phase 2: scope and cuts now follow `ARCHITECTURE.md` and `BUILD_PLAN.md`. Telegram (#9) and the LLM path are out; rules are edited by CLI.
 
 Judging: **Working product 30 · Innovation 25 · Market fit 25 · Code quality 20.** ~500 entries, top 10 paid. Judges clone, run, and check on-chain proof. Most entries won't run.

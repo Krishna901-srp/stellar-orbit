@@ -45,7 +45,7 @@ The same Warden as a desktop app, for anyone who would rather not use a terminal
 
 Nothing needs administrator rights. On a Mac, Warden goes in `~/Applications`; on Linux, in `~/.local/bin` with an entry in the applications menu; on Windows, in your user's programs and the Start menu. Or download it yourself from the [latest release](https://github.com/Krishna901-srp/stellar-orbit/releases/latest): the `.exe` for Windows, the `.dmg` for a Mac (`arm64` for Apple silicon, `x64` for Intel), the `.AppImage` for Linux (make it executable, then double-click it).
 
-The app is about 90 to 120 MB, because it carries its own copy of the Chromium browser engine, so it looks and works the same everywhere. It isn't code-signed yet, so a downloaded copy gets a warning the first time: on Windows, "Windows protected your PC" (choose "More info", then "Run anyway"); on a Mac, "Apple could not verify" (open System Settings → Privacy & Security and press "Open Anyway"). The Mac install command above skips that step, because macOS doesn't flag files that curl downloads.
+The download is about 105 to 115 MB, because it carries its own copy of the Chromium browser engine, so it looks and works the same everywhere. It isn't code-signed yet, so a downloaded copy gets a warning the first time: on Windows, "Windows protected your PC" (choose "More info", then "Run anyway"); on a Mac, "Apple could not verify" (open System Settings → Privacy & Security and press "Open Anyway"). The Mac install command above skips that step, because macOS doesn't flag files that curl downloads.
 
 **For developers:** `npm run desktop` runs it from source, and `npm run desktop:dist` builds the installer for the system it runs on into `desktop/out/`. Pushing a version tag (`git tag v0.1.0 && git push origin v0.1.0`) makes the "Desktop installers" workflow build all of them on GitHub and attach them to a draft release, which goes public when you press "Publish release". The command-line tools and the browser dashboard below keep working as before.
 
@@ -117,7 +117,7 @@ The vault knows who may be paid and how much. It cannot know whether you ordered
 - It is a check in the app, not a vault rule, so someone holding the AI's key could skip it. The vault's limits still apply to them.
 - The orders are sample data in `fixtures/orders.json`; there is no link to an accounting system. To release a held invoice, correct the order or ask the supplier for a correct invoice.
 
-To see it, open **Try to trick it** and pick "Never ordered".
+To see it, open **Trick it** in the sidebar and pick "Never ordered".
 
 ## What's different from last time
 
@@ -152,7 +152,7 @@ The public page is a separate read-only program. The owner's dashboard is never 
 
 ![The printer page: vault status on the printer's screen, receipts stamped PAID or REFUSED](docs/screens/d-printer.png)
 
-A sidebar down the left reaches every page, grouped as Daily work (Printer, Approvals, Suppliers, Ask Warden, Email), Records (Book, Files, Rules), Test it (Try to trick it) and Setup (Settings), with the current page marked in green and a badge on Approvals when something is waiting. The menu button at the top left folds it to a strip of icons, and remembers that choice; on a phone the sidebar opens as a drawer instead.
+A sidebar down the left reaches every page, grouped as Daily work (Printer, Approvals, Suppliers, Ask Warden, Email), Records (Book, Files, Rules), Test it (Trick it) and Setup (Settings), with the current page marked in green and a badge on Approvals when something is waiting. The menu button at the top left folds it to a strip of icons, and remembers that choice; on a phone the sidebar opens as a drawer instead.
 
 The other pages: **Approvals** (stamp SIGN or VOID; shows the supplier as the vault knows it, the full account and any warnings, and keeps the name the email gives itself separate), **Suppliers** (index cards, with a live cooling-off countdown for new or changed bank details), **Book** (the hash-chained audit log; "Check the book" ticks every entry), **Rules** (read from the contract), **Files** (a printable payment report, a payments spreadsheet, the supplier list, the audit log, and a proof file for any receipt, all built from Warden's own records) and **Try to trick it**: write your own scam email, the AI believes it, the vault refuses, and one click records the refusal on testnet as a public FAILED transaction. **Email** connects a mailbox, optionally (see [docs/LIVE-EMAIL.md](docs/LIVE-EMAIL.md)), and lists the emails Warden received and what became of each. You change rules and suppliers right on their pages: the **Rules** page has a form filled in with today's limits, and **Suppliers** has an "Add a supplier" form (name, chain, address). Every change first shows a review card (what changes, from what to what, when it takes effect, and any warning) and nothing is signed until you press Confirm; anything that loosens a rule or adds an account needs a second click and waits out the cooling-off.
 

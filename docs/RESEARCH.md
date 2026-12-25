@@ -1,5 +1,7 @@
 # Warden — research findings (verified)
 
+> **Historical record, written 19–20 Dec 2026 and kept as it was.** What was built since differs (for example, a language model is now used in Ask Warden and live email, rules can be changed in the dashboard, and there is a desktop app). For the system as it is, see [README.md](../README.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Research for Stellar Hacks: Full Orbit, 19–20 Dec 2026. Testnet only.
 Every on-chain claim below has a transaction hash or contract ID. Raw notes from each research agent are in `docs/research/`; run logs are in `spikes/*/runs/`.
 

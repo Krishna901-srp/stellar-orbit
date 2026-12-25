@@ -22,7 +22,7 @@
     if (-not $sum) { throw "the release has no checksum for $($asset.name), so the download can't be checked." }
 
     $file = Join-Path $env:TEMP $asset.name
-    Write-Host "Downloading Warden $($release.tag_name) ($($asset.name), about 90 MB)..."
+    Write-Host "Downloading Warden $($release.tag_name) ($($asset.name), about 110 MB)..."
     Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $file -UseBasicParsing
     Invoke-WebRequest -Uri $sum.browser_download_url -OutFile "$file.sha256" -UseBasicParsing
     $want = ((Get-Content -Raw "$file.sha256").Trim() -split '\s+')[0].ToLowerInvariant()

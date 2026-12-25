@@ -1,6 +1,6 @@
 # Break Warden: post draft
 
-A draft for Krishna to post himself in the Stellar Hacks Telegram and the Stellar Dev Discord, once per place. Nothing has been posted. Read each channel's rules on project posts first, and do not post from @level2hq.
+A draft for Krishna to post in the Stellar Hacks Telegram and the Stellar Dev Discord, once per place. Nothing has been posted. Read each channel's rules on project posts first, and do not post from @level2hq.
 
 Replace the two placeholders. Before posting, check that the page says "live" and that the transaction link opens.
 

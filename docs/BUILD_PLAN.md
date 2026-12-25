@@ -1,5 +1,7 @@
 # Warden — build plan, 20–28 Dec (replaces the 20 Dec morning version)
 
+> **Historical record, written 19–20 Dec 2026 and kept as it was.** What was built since differs (for example, a language model is now used in Ask Warden and live email, rules can be changed in the dashboard, and there is a desktop app). For the system as it is, see [README.md](../README.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Design: `docs/ARCHITECTURE.md` (frozen values §9). Detail: `docs/architecture/*.md`. Evidence: `docs/RESEARCH.md`.
 Budget ≈ 70 h of build (critic's estimate after cuts) against ≈ 60–75 h available. **MUST** first, then **SHOULD**; **COULD** only if a day finishes early.
 

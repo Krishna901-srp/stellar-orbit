@@ -72,14 +72,14 @@ There is one Wardy per page (plus his face in the top bar). He starts on top of 
 
 1. **Printer** (`#/`, from `overview` + `inbox`)
    - The big printer sprite, at roughly 96×56 units. Its LCD shows: vault balance, today's spend against the daily limit (for example `180 / 500`), the per-invoice cap and the reserve, all read from the API.
-   - Paper comes out of the slot as one continuous strip, with the newest receipt at the top. Each receipt shows: `WARDEN · AP CLERK`, date and time, supplier, invoice number, amount in USDC, destination chain, the stamp, a one-sentence reason, and transaction links (Stellar, plus the destination chain when it's cross-chain).
+   - Paper comes out of the slot as one continuous strip, with the newest receipt at the top. Each receipt shows: `WARDEN` in big dot-matrix letters, `AP CLERK · TESTNET`, date and time, supplier, invoice number, amount in USDC, destination chain, the stamp, a one-sentence reason, and transaction links (Stellar, plus the destination chain when it's cross-chain).
    - When a new invoice arrives (polling), the printer prints it: paper feeds out in steps (about 0.8s), then the stamp lands with a 2-frame thump. Each receipt prints only once, and nothing replays on page load.
    - A perforated tear line (dotted, with notches) separates the receipts. Clicking a receipt opens its detail view.
-   - Empty state: the printer is idle, the LCD says `READY`, and one line tells you to run `npm run demo` or use "Try to trick it".
+   - Empty state: the printer is idle, the LCD says `READY`, and one line points to the next step: "Play the sample invoices" (desktop app, sample setup) or connecting a mailbox on the Email page, or "try to trick it".
 2. **Receipt detail** (`#/invoice/:id`, from `invoice`): one long receipt with everything — the extracted invoice fields, which rule decided it, the on-chain error number and sentence when refused, the attestation status for CCTP, and every tx link. Retry, Approve and Reject stay where they are today.
 3. **Approvals** (`#/approvals`): waiting receipts lie on the desk. There are two pixel rubber stamps: **SIGN** (green) and **VOID** (red). Pressing one stamps the receipt, then calls the existing endpoint (keep the existing confirm-twice pattern). The decided history appears below as a small stack.
 4. **Suppliers** (`#/suppliers`): an index-card box. Each supplier is a card showing their name, chain, address (shortened) and status. A new or changed payee shows a pixel hourglass, the cooling-off countdown, and **Activate** when it's allowed. **Cancel** plays a 3-frame tear-up animation, then calls the API. The chain is shown as a small text tag (`BASE`, `ARC`, `AVALANCHE`, …) with no chain logos.
-5. **Rules** (`#/rules`): a paper notice pinned to the wall with 2 pixel pins. It's read-only, read from the chain, and lists the daily limit, the per-invoice cap, the reserve, the approval threshold and the cooling-off period, plus one line saying rules change with `npm run rules`.
+5. **Rules** (`#/rules`): a paper notice pinned to the wall with 2 pixel pins, read from the chain: the daily limit, the per-invoice cap, the reserve, the approval threshold and the cooling-off period. Below it, the form to change them and the Emergency stop (see "Changing things from the dashboard" below).
 6. **Book** (`#/audit`): a receipt book (a ledger). Each audit row is a stub with its hash. The **Check the book** button calls `/api/audit/verify`, then ticks each row in turn with a pixel check (or a red cross at the first broken link) and prints the head hash.
 7. **Try to trick it** (`#/trick`): a paper-feed slot labelled `FEED A FAKE INVOICE`. The presets and the dry run stay as they are today. The result prints a VOID receipt with the contract error number and the real FAILED transaction link when it's recorded. The page never pays.
 
@@ -93,7 +93,7 @@ Every receipt, card and detail view shows the supplier's chain, and links each t
 - `aria-live` announcements stay (the existing `#announce`).
 - Phone at 375px: nothing scrolls sideways; receipts fill the width.
 - No layout jump when polling refreshes.
-- Works in Chromium and Firefox, with nothing loaded from the internet at runtime.
+- Nothing is loaded from the internet at runtime. Tested in Chromium (headless Chrome, and the desktop app's own Chromium); not yet tested in Firefox or Safari.
 
 ## Where things are
 
@@ -141,7 +141,7 @@ Downloads go through `download()` in `api.js` (the session token is a header, so
 ## Sidebar, tagline and background (22 Dec, evening)
 
 - **Tagline** under WARDEN in the top bar: "The AI can be fooled. The vault can't." The printer page headline is now "Pays your suppliers. Refuses the fraudsters." so the two don't repeat.
-- **Sidebar** (`nav.keys.sidebar` in `web/index.html`): every section, grouped as Daily work (Printer, Approvals, Suppliers), Records (Book, Files, Rules) and Test it (Trick it), each with a one-line hint. It sticks to the left edge under the top bar; the current page has a green bar and green label.
+- **Sidebar** (`nav.keys.sidebar` in `web/index.html`): every section, grouped as Daily work (Printer, Approvals, Suppliers, Ask Warden, Email), Records (Book, Files, Rules), Test it (Trick it) and Setup (Settings), each with a one-line hint. Ask Warden and Settings were added on 22 Dec at night, Email on 25 Dec. It sticks to the left edge under the top bar; the current page has a green bar and green label.
 - **Menu button** (top left): on wide screens it folds the sidebar to a 76px icon strip and back, remembered in `localStorage` (`warden-nav`); on phones (≤760px) the sidebar is a drawer that slides in over the page, closes on Escape, on the dimmed backdrop, or when you pick a section. The old bottom tab bar is gone.
 - **Background**: a faint ledger grid, 32px lines with a stronger line every 160px. No other decoration.
 - `roam.js` blocks the sidebar's whole column on wide screens, and the drawer only while it's open.
@@ -167,3 +167,10 @@ Downloads go through `download()` in `api.js` (the session token is a header, so
 Held drafts are written to the audit log (`assistant_held`). AI requests are capped at 12 a minute, chats at 20 messages of up to 2,000 characters.
 
 With Anthropic, Warden uses the official SDK, defaults to `claude-opus-5-6` with structured output, and turns on server-side refusal fallbacks (`fallbacks: "default"`). Opus 5.6 needs an organisation with 30-day data retention; under zero data retention, pick another model in Settings.
+
+## Email page and first-run setup (25 Dec)
+
+- **Email** (`#/email`, optional): a notice saying whether live email is on, then "Connect a mailbox": provider select (Gmail, Yahoo, iCloud, Fastmail, Zoho, another provider), address, app password with Show/Hide, steps for making an app password at the chosen provider, and server settings for "another provider". **Test and turn on** signs in before saving anything; **Turn off** and **Disconnect and delete** appear once it is set up. Below, "Emails Warden received": each email and what became of it. Outlook and Microsoft 365 are not offered, because they allow only Microsoft's own sign-in.
+- **First-run setup** (`web/setup.html`, `web/js/setup.js`, desktop app only): the same paper cards on the desk. Welcome, then two choices ("Try it with sample invoices", "Set it up with my own rules"), the rules form for the second, a checklist that ticks off each setup step as the chain confirms it (with "Try again" if a testnet service is slow), a card for connecting the AI while it runs, and "Warden is ready".
+- **Settings** in the desktop app adds a "This computer" box: the data folder, where keys are kept, and "Open Warden's folder".
+
