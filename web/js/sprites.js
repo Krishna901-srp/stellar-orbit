@@ -206,6 +206,17 @@ export const ICONS = {
     "..OEO....",
     "..OO.....",
   ],
+  mail: [
+    ".........",
+    "OOOOOOOOO",
+    "OWOEEEOWO",
+    "OEWOEOWEO",
+    "OEEWOWEEO",
+    "OEEEWEEEO",
+    "OEEEEEEEO",
+    "OOOOOOOOO",
+    ".........",
+  ],
   gear: [
     "....O....",
     ".O.OEO.O.",

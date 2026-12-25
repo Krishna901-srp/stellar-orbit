@@ -10,6 +10,17 @@ Three separate programs run on your computer:
 | `npm run inbox` | Reads the mailbox every 20 seconds and asks the vault | Nobody. It only makes outgoing connections |
 | `npm run public` | The read-only page with the receipts | Only this computer, until you start a tunnel to it |
 
+## The easy way: the Email page
+
+You don't have to edit any file. Open **Email** in the dashboard's sidebar, pick your provider (Gmail, Yahoo, iCloud, Fastmail, Zoho or another IMAP mailbox), type the mailbox's address and an app password, and press **Test and turn on**. The page shows how to make an app password for the provider you picked, with a link to the right settings page. Warden signs in to check the address and password before it saves anything, and it never shows the password again.
+
+- **In the desktop app,** that is all: the app reads the mailbox every 20 seconds while it is open, and the Email page lists each email and what became of it.
+- **In the browser dashboard,** the page saves the settings to `.env`; then run `npm run inbox` to start reading.
+
+**Turn off** stops reading and keeps the settings; **Disconnect and delete** also forgets the address and password. Outlook and Microsoft 365 aren't supported: they only allow Microsoft's own sign-in for mail apps, not app passwords.
+
+The steps below do the same by hand, and add the public page.
+
 ## 1. The mailbox
 
 Create a new mailbox just for Warden, with IMAP switched on and an **app password**. Then fill in `.env`:

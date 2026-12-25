@@ -10,3 +10,7 @@ dist/
 .DS_Store
 test_snapshots/
 data/
+
+# desktop app build output
+desktop/dist/
+desktop/out/

@@ -82,6 +82,16 @@ export function parseAmount(raw: string): Units | null {
 }
 
 export function rulesDraft(base: Rules, input: RulesInput): Checked<RulesDraft> {
+  const c = checkRules(base, input);
+  if (!c.ok) return c;
+  const next = c.draft;
+  const changes = diffRules(base, next);
+  if (!changes.length) return { ok: false, errors: ["Nothing would change: the vault already enforces exactly these amounts."] };
+  return { ok: true, draft: { kind: "rules", base, next, changes, looser: changes.some((c) => c.kind === "LOOSEN") } };
+}
+
+/** The amounts from a form, on top of `base`, checked the way the vault will check them. Used by the rules form and first-run setup. */
+export function checkRules(base: Rules, input: RulesInput): Checked<Rules> {
   const errors: string[] = [];
   const next: Rules = { ...base };
   for (const f of FIELD_ORDER) {
@@ -100,9 +110,7 @@ export function rulesDraft(base: Rules, input: RulesInput): Checked<RulesDraft> 
   if (next.approvalThreshold > next.perTxCap) errors.push(`"Ask me above" (${fromUnits(next.approvalThreshold)}) can't be more than the largest single payment (${fromUnits(next.perTxCap)}), or nothing would ever ask you.`);
   if (next.perTxCap > next.dailyLimit) errors.push(`The largest single payment (${fromUnits(next.perTxCap)}) can't be more than the daily limit (${fromUnits(next.dailyLimit)}).`);
   if (errors.length) return { ok: false, errors };
-  const changes = diffRules(base, next);
-  if (!changes.length) return { ok: false, errors: ["Nothing would change: the vault already enforces exactly these amounts."] };
-  return { ok: true, draft: { kind: "rules", base, next, changes, looser: changes.some((c) => c.kind === "LOOSEN") } };
+  return { ok: true, draft: next };
 }
 
 function cleanName(raw: unknown): string | null {

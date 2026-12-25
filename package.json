@@ -1,15 +1,20 @@
 {
   "name": "warden",
+  "productName": "Warden",
   "version": "0.1.0",
   "description": "An AI accounts-payable clerk whose spending rules live in a Stellar smart contract.",
   "private": true,
   "type": "module",
+  "main": "desktop/dist/main.mjs",
   "license": "MIT",
   "engines": {
     "node": ">=22.18.0"
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning scripts/start.ts",
+    "desktop": "node desktop/build.mjs && electron .",
+    "desktop:build": "node desktop/build.mjs",
+    "desktop:dist": "node desktop/build.mjs --release && electron-builder --config desktop/electron-builder.yml",
     "setup": "node scripts/setup.ts",
     "demo": "node --disable-warning=ExperimentalWarning scripts/demo.ts",
     "rules": "node --disable-warning=ExperimentalWarning scripts/rules.ts",
@@ -38,6 +43,9 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "@types/nodemailer": "8.0.2",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2",
     "typescript": "5.9.3"
   },
   "overrides": {

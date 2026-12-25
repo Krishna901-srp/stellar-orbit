@@ -1,8 +1,12 @@
-// Talks to the local Warden server. The session token comes from the link
-// printed at startup (#t=…), is kept in sessionStorage, and sent as a header.
+// Talks to Warden. In the browser (npm start) that is the local server, and the
+// session token comes from the link printed at startup (#t=…), is kept in
+// sessionStorage, and sent as a header. In the desktop app the page is served by
+// the app itself (warden://app), which only its own window can reach: no token.
 const KEY = "warden-token";
+export const DESKTOP = location.protocol === "warden:";
 
 export function takeTokenFromUrl() {
+  if (DESKTOP) return true;
   const m = location.hash.match(/^#t=([A-Za-z0-9_-]{20,})(?:&p=([a-z/0-9%#-]*))?/i);
   if (m) {
     sessionStorage.setItem(KEY, m[1]);
@@ -23,7 +27,7 @@ async function call(method, path, body) {
   const res = await fetch(path, {
     method,
     headers: {
-      Authorization: `Bearer ${sessionStorage.getItem(KEY) ?? ""}`,
+      ...(DESKTOP ? {} : { Authorization: `Bearer ${sessionStorage.getItem(KEY) ?? ""}` }),
       ...(body ? { "Content-Type": "application/json" } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -39,7 +43,7 @@ export const post = (path, body = {}) => call("POST", path, body);
 /** Download a file from the API (the token goes in a header, so a plain link won't do).
  *  Returns the file name the server chose. */
 export async function download(path) {
-  const res = await fetch(path, { headers: { Authorization: `Bearer ${sessionStorage.getItem(KEY) ?? ""}` } });
+  const res = await fetch(path, { headers: DESKTOP ? {} : { Authorization: `Bearer ${sessionStorage.getItem(KEY) ?? ""}` } });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new ApiError(res.status, data.error ?? `HTTP ${res.status}`, data);

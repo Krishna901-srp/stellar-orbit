@@ -20,6 +20,35 @@ Stellar testnet only. Test money only.
 
 `npm run verify` needs no keys. It reads every transaction of the published demo run from Stellar testnet and the destination chains and checks that each one did what this README says. To run everything yourself on a fresh testnet vault, see [AGENTS.md](AGENTS.md): `npm start` does it in one command, in about 5 minutes.
 
+## The desktop app
+
+The same Warden as a desktop app, for anyone who would rather not use a terminal. It runs on your own computer: there is no Warden server and no account, just your data and, if you want the chat, your own AI key.
+
+**The first time you open it,** a setup screen gets everything ready in about 2 minutes:
+
+1. **Choose how to start.** "Try it with sample invoices" (recommended the first time) adds a sample supplier and makes new suppliers wait 1 minute. "Set it up with my own rules" asks for your limits and makes new suppliers wait 24 hours, as in real use.
+2. **Warden builds your vault** while you watch a checklist: it makes your keys, gets free test money, puts the vault on Stellar testnet with your rules and moves 500 test USDC into it. Each step is checked on Stellar before the next starts. If a testnet service is slow, "Try again" picks up where it stopped.
+3. **While it runs, connect your AI if you like.** Pick the provider, paste the key, and Warden tests it. This is optional: everything except Ask Warden works without one.
+4. **"Warden is ready"** opens the dashboard. With the sample setup, press "Play the sample invoices" on the Printer page to watch the vault pay three invoices, ask you about one, and refuse five scams.
+
+**Email is optional** and sits in the sidebar. Pick your provider (Gmail, Yahoo, iCloud, Fastmail, Zoho or another IMAP mailbox), type the address and an app password, and press "Test and turn on". The app then reads that mailbox while it is open. Outlook and Microsoft 365 aren't supported, because they only allow Microsoft's own sign-in for mail apps.
+
+**Your data stays in one folder:** `~/.config/Warden` on Linux, `%APPDATA%\Warden` on Windows, `~/Library/Application Support/Warden` on a Mac. Settings → "This computer" shows it and opens it; back it up to keep your vault's keys. The keys, the AI key and the mail password are encrypted with your system's key store (Keychain on a Mac, the Windows user key, the Secret Service or KWallet on Linux). Where a Linux desktop has no key store, they go in a file only your user can read, and Settings says so. The app opens no network port: its pages are served inside the app, so other programs on the computer can't reach the dashboard. It connects only to Stellar testnet, to Circle and the destination chains for cross-chain payments, and to your AI provider and mail server if you set them up.
+
+**Install it.** One command, which downloads the latest release, checks its SHA-256 checksum and opens Warden:
+
+    # macOS or Linux (Terminal)
+    curl -fsSL https://raw.githubusercontent.com/Krishna901-srp/stellar-orbit/main/install.sh | sh
+
+    # Windows (PowerShell)
+    irm https://raw.githubusercontent.com/Krishna901-srp/stellar-orbit/main/install.ps1 | iex
+
+Nothing needs administrator rights. On a Mac, Warden goes in `~/Applications`; on Linux, in `~/.local/bin` with an entry in the applications menu; on Windows, in your user's programs and the Start menu. Or download it yourself from the [latest release](https://github.com/Krishna901-srp/stellar-orbit/releases/latest): the `.exe` for Windows, the `.dmg` for a Mac (`arm64` for Apple silicon, `x64` for Intel), the `.AppImage` for Linux (make it executable, then double-click it).
+
+The app is about 90 to 120 MB, because it carries its own copy of the Chromium browser engine, so it looks and works the same everywhere. It isn't code-signed yet, so a downloaded copy gets a warning the first time: on Windows, "Windows protected your PC" (choose "More info", then "Run anyway"); on a Mac, "Apple could not verify" (open System Settings → Privacy & Security and press "Open Anyway"). The Mac install command above skips that step, because macOS doesn't flag files that curl downloads.
+
+**For developers:** `npm run desktop` runs it from source, and `npm run desktop:dist` builds the installer for the system it runs on into `desktop/out/`. Pushing a version tag (`git tag v0.1.0 && git push origin v0.1.0`) makes the "Desktop installers" workflow build all of them on GitHub and attach them to a draft release, which goes public when you press "Publish release". The command-line tools and the browser dashboard below keep working as before.
+
 ## What the demo shows
 
 Nine invoices from the demo inbox, played against a real vault on Stellar testnet (demo run R6, full list with every transaction in [docs/PROOF.md](docs/PROOF.md)):
@@ -123,9 +152,9 @@ The public page is a separate read-only program. The owner's dashboard is never 
 
 ![The printer page: vault status on the printer's screen, receipts stamped PAID or REFUSED](docs/screens/d-printer.png)
 
-A sidebar down the left reaches every page, grouped as Daily work (Printer, Approvals, Suppliers, Ask Warden), Records (Book, Files, Rules), Test it (Try to trick it) and Setup (Settings), with the current page marked in green and a badge on Approvals when something is waiting. The menu button at the top left folds it to a strip of icons, and remembers that choice; on a phone the sidebar opens as a drawer instead.
+A sidebar down the left reaches every page, grouped as Daily work (Printer, Approvals, Suppliers, Ask Warden, Email), Records (Book, Files, Rules), Test it (Try to trick it) and Setup (Settings), with the current page marked in green and a badge on Approvals when something is waiting. The menu button at the top left folds it to a strip of icons, and remembers that choice; on a phone the sidebar opens as a drawer instead.
 
-The other pages: **Approvals** (stamp SIGN or VOID; shows the supplier as the vault knows it, the full account and any warnings, and keeps the name the email gives itself separate), **Suppliers** (index cards, with a live cooling-off countdown for new or changed bank details), **Book** (the hash-chained audit log; "Check the book" ticks every entry), **Rules** (read from the contract), **Files** (a printable payment report, a payments spreadsheet, the supplier list, the audit log, and a proof file for any receipt, all built from Warden's own records) and **Try to trick it**: write your own scam email, the AI believes it, the vault refuses, and one click records the refusal on testnet as a public FAILED transaction. You change rules and suppliers right on their pages: the **Rules** page has a form filled in with today's limits, and **Suppliers** has an "Add a supplier" form (name, chain, address). Every change first shows a review card (what changes, from what to what, when it takes effect, and any warning) and nothing is signed until you press Confirm; anything that loosens a rule or adds an account needs a second click and waits out the cooling-off.
+The other pages: **Approvals** (stamp SIGN or VOID; shows the supplier as the vault knows it, the full account and any warnings, and keeps the name the email gives itself separate), **Suppliers** (index cards, with a live cooling-off countdown for new or changed bank details), **Book** (the hash-chained audit log; "Check the book" ticks every entry), **Rules** (read from the contract), **Files** (a printable payment report, a payments spreadsheet, the supplier list, the audit log, and a proof file for any receipt, all built from Warden's own records) and **Try to trick it**: write your own scam email, the AI believes it, the vault refuses, and one click records the refusal on testnet as a public FAILED transaction. **Email** connects a mailbox, optionally (see [docs/LIVE-EMAIL.md](docs/LIVE-EMAIL.md)), and lists the emails Warden received and what became of each. You change rules and suppliers right on their pages: the **Rules** page has a form filled in with today's limits, and **Suppliers** has an "Add a supplier" form (name, chain, address). Every change first shows a review card (what changes, from what to what, when it takes effect, and any warning) and nothing is signed until you press Confirm; anything that loosens a rule or adds an account needs a second click and waits out the cooling-off.
 
 **Ask Warden** does the same by chat. Bring your own AI key: in **Settings**, pick Anthropic (Claude), OpenAI, Google Gemini, DeepSeek, Mistral, xAI, Groq or OpenRouter, paste the key, and Warden tests it and picks a model. Warden asks back whenever something is unclear (an amount you didn't give, "per week" when the vault counts per day, an 0x address without its chain), only drafts changes using amounts and addresses you typed yourself, and every draft goes through the same review card. The AI can't pay, approve, withdraw or skip the cooling-off, and the vault contract enforces the rules whatever it says. The key stays in `data/ai.json` (owner-only, never sent back to the browser).
 
@@ -167,7 +196,11 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 - `app/src/stellar/`: vault client, transaction sending, refusal reading.
 - `app/src/cctp/`: the chain list, Circle attestation tracking and destination-chain mint checks.
 - `app/src/audit/`: the audit log (SQLite, hash-chained so edits are detected).
-- `app/src/web/`, `web/`: the dashboard.
+- `app/src/web/`, `web/`: the dashboard, and the first-run setup screen (`web/setup.html`).
+- `app/src/ops/`: setup and the sample-invoice demo, shared by the command line and the desktop app.
+- `app/src/mail/`: live email: the mailbox reader, its settings and the Email page's checks.
+- `desktop/`: the desktop app (Electron): `main.ts`, its build script and the installer settings.
+- `install.sh`, `install.ps1`: one-command installers for the desktop app (macOS and Linux; Windows).
 - `scripts/`: `setup`, `demo`, `start`, `rules`, `proof`, `verify`, `renew`, `rotate-key`, `chains`.
 - `fixtures/`: the demo inbox (`inbox.json`), suppliers, sample purchase orders and rules.
 - `proof/`, `docs/PROOF.md`: the published demo run and its saved raw records.
@@ -175,7 +208,7 @@ Code 1 (already initialized) only guards setup. A call by the wrong key fails on
 
 ## Tests
 
-    npm test               # 207 app tests, offline
+    npm test               # 226 app tests, offline
     npm run typecheck
     npm run test:contract  # 45 contract tests (needs Rust)
 

@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["app/**/*.ts", "scripts/**/*.ts", "web/**/*.ts"]
+  "include": ["app/**/*.ts", "scripts/**/*.ts", "web/**/*.ts", "desktop/**/*.ts"]
 }

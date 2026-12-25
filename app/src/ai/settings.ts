@@ -1,9 +1,11 @@
 // The owner's AI connection: provider, model and API key, in data/ai.json.
-// data/ is in .gitignore and readable only by the owner; the file itself is 0600.
+// data/ is in .gitignore and readable only by the owner; the file itself is 0600,
+// and the desktop app encrypts it with the operating system's key store.
 // The key never leaves this machine except to the chosen provider, and is never
 // sent back to the browser: the dashboard only sees its last four characters.
 import fs from "node:fs";
 import path from "node:path";
+import { readSecretFile, removeSecretFile, writeSecretFile } from "../config.ts";
 import { MODEL_RE, type ProviderId, providerById } from "./providers.ts";
 
 export interface AiSettings {
@@ -24,7 +26,7 @@ export function cleanKey(raw: unknown): string | null {
 
 export function loadAi(dataDir: string): AiSettings | null {
   try {
-    const s = JSON.parse(fs.readFileSync(fileOf(dataDir), "utf8")) as Partial<AiSettings>;
+    const s = JSON.parse(readSecretFile(fileOf(dataDir))) as Partial<AiSettings>;
     if (!s.provider || !providerById(s.provider) || !s.model || !MODEL_RE.test(s.model) || !cleanKey(s.key)) return null;
     return s as AiSettings;
   } catch {
@@ -35,15 +37,12 @@ export function loadAi(dataDir: string): AiSettings | null {
 export function saveAi(dataDir: string, s: Omit<AiSettings, "savedAt">): AiSettings {
   const full: AiSettings = { ...s, savedAt: new Date().toISOString() };
   fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const tmp = `${fileOf(dataDir)}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(full, null, 2) + "\n", { mode: 0o600 });
-  fs.chmodSync(tmp, 0o600);
-  fs.renameSync(tmp, fileOf(dataDir));
+  writeSecretFile(fileOf(dataDir), JSON.stringify(full, null, 2) + "\n");
   return full;
 }
 
 export function forgetAi(dataDir: string): void {
-  fs.rmSync(fileOf(dataDir), { force: true });
+  removeSecretFile(fileOf(dataDir));
 }
 
 /** What the dashboard may see. Never the key. */

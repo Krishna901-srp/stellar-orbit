@@ -4,7 +4,7 @@
 // receipt with a rubber stamp; refused ones carry the real FAILED transaction.
 import { attemptChecks, vaultChecks } from "./checks.js";
 import { readerLine, xraySection } from "./xray.js";
-import { ApiError, download, get, post } from "./api.js";
+import { ApiError, DESKTOP, download, get, post } from "./api.js";
 import { chainShort, clear, clock, ext, h, short, stamp, timeAgo, txLink, usdc } from "./h.js";
 import { asciiStamp, banner, barcode, leader, rule, SPIN, textBar } from "./ascii.js";
 import { CHECK, CROSS, HOURGLASS, HOURGLASS_LOW, ICONS, LED_ON, PIN, rubberStamp, sprite } from "./sprites.js";
@@ -217,7 +217,7 @@ let printerSeen = false;
 
 // ------------------------------------------------------------------ printer (overview + all receipts)
 export async function overview(main, ctx, all = false) {
-  const { items } = await get("/api/invoices");
+  const [{ items }, desk] = await Promise.all([get("/api/invoices"), DESKTOP && !all ? get("/api/desktop").catch(() => null) : null]);
   const s = ctx.state;
   clear(main);
 
@@ -246,8 +246,11 @@ export async function overview(main, ctx, all = false) {
     banner("WARDEN", "ascii-head"),
     h("div", { class: "r-head" }, h("span", {}, "AP CLERK · TESTNET"), h("span", {}, "READY")),
     rule("="),
-    h("p", {}, "No invoices yet. Run ", h("code", {}, "npm run demo"), " in the terminal, or ", h("a", { href: "#/trick" }, "try to trick it"), "."),
+    DESKTOP
+      ? h("p", {}, "No invoices yet. ", desk?.mode === "demo" ? "Play the sample invoices, or " : "Connect a mailbox under ", desk?.mode === "demo" ? "" : h("a", { href: "#/email" }, "Email"), desk?.mode === "demo" ? "" : ", or ", h("a", { href: "#/trick" }, "try to trick it"), ".")
+      : h("p", {}, "No invoices yet. Run ", h("code", {}, "npm run demo"), " in the terminal, or ", h("a", { href: "#/trick" }, "try to trick it"), "."),
   );
+  const sample = desk?.mode === "demo" ? sampleCard(desk.demo, ctx) : null;
 
   const needs = [];
   if (s.waiting) needs.push(h("li", {}, stamp("waiting", "Waiting"), " ", h("a", { href: "#/approvals" }, `${s.waiting} payment${s.waiting > 1 ? "s" : ""} need your OK`)));
@@ -269,6 +272,7 @@ export async function overview(main, ctx, all = false) {
       h(
         "aside",
         { class: "side" },
+        sample ? sample.el : "",
         h("div", { class: "note" }, sprite(PIN, { cls: "pin" }), h("h3", {}, "Needs you"), needs.length ? h("ul", {}, needs) : h("p", {}, "Nothing right now. Wardy has it covered.")),
         h(
           "div",
@@ -287,6 +291,58 @@ export async function overview(main, ctx, all = false) {
       ),
     ),
   );
+  return sample?.stop;
+}
+
+/** Desktop app only: play the 9 sample invoices (the same story as `npm run demo`), with live lines. */
+function sampleCard(job, ctx) {
+  const lines = h("pre", { class: "demo-lines", "aria-live": "polite" });
+  const state = h("p", { class: "small" });
+  const play = h("button", { class: "btn go", type: "button" }, h("span", { class: "lbl" }, job.state === "done" ? "Play them again" : "Play the sample invoices"));
+  const out = h("div");
+  let timer = null;
+  const show = (j) => {
+    const running = j.state === "running";
+    play.disabled = running;
+    clear(state).append(
+      running
+        ? "Playing… about 3 minutes. Receipts print as each invoice is decided."
+        : j.state === "done"
+          ? `Finished: ${j.ok} of ${j.total} turned out as expected.`
+          : j.state === "failed"
+            ? h("span", { class: "bad-text" }, `Stopped: ${j.error}`)
+            : "Nine invoices: three paid (two on other chains), one big one for you to approve, five scams the vault refuses on-chain.",
+    );
+    lines.hidden = !running && j.state !== "failed";
+    lines.textContent = j.lines.slice(-8).join("\n");
+  };
+  const tick = async () => {
+    const d = await get("/api/desktop").catch(() => null);
+    if (!d) return;
+    show(d.demo);
+    if (d.demo.state !== "running") {
+      clearInterval(timer);
+      timer = null;
+      ctx.refresh();
+    }
+  };
+  play.addEventListener("click", () =>
+    busy(play, "Starting…", async () => {
+      clear(out);
+      try {
+        await post("/api/desktop/demo");
+        ctx.react("happy");
+        if (!timer) timer = setInterval(tick, 2000);
+        await tick();
+      } catch (e) {
+        out.append(errorBox(e));
+      }
+    }),
+  );
+  show(job);
+  if (job.state === "running") timer = setInterval(tick, 2000);
+  const el = h("div", { class: "note" }, sprite(PIN, { cls: "pin" }), h("h3", {}, "Sample invoices"), state, h("p", { class: "row" }, play), lines, out);
+  return { el, stop: () => timer && clearInterval(timer) };
 }
 
 export const inbox = (main, ctx) => overview(main, ctx, true);
@@ -1201,9 +1257,31 @@ export async function settings(main, ctx) {
         { class: "plain" },
         h("li", {}, "Your provider gets your chat, your current rules, and your suppliers' names and account addresses. The AI drafts a change from them. It never signs anything: you review and confirm every change."),
         h("li", {}, "It can't pay, approve, withdraw, or skip the cooling-off. The vault contract enforces your rules whatever the AI says."),
-        h("li", {}, "Your key stays on this computer (data/ai.json, readable only by you) and is never shown again. Warden sends it only to the provider you picked."),
+        h("li", {}, DESKTOP ? "Your key stays on this computer (see “This computer” below) and is never shown again. Warden sends it only to the provider you picked." : "Your key stays on this computer (data/ai.json, readable only by you) and is never shown again. Warden sends it only to the provider you picked."),
       ),
     ),
+  );
+  if (DESKTOP) main.append(await thisComputer());
+}
+
+/** Desktop app only: where Warden keeps your keys and data. */
+async function thisComputer() {
+  const d = await get("/api/desktop").catch(() => null);
+  if (!d) return "";
+  const open = h("button", { class: "btn quiet", type: "button" }, h("span", { class: "lbl" }, "Open Warden's folder"));
+  open.addEventListener("click", () => busy(open, "Opening…", () => post("/api/desktop/open-folder").catch(() => undefined)));
+  return h(
+    "div",
+    { class: "box section" },
+    h("h3", {}, "This computer"),
+    h(
+      "ul",
+      { class: "plain" },
+      h("li", {}, "Everything Warden knows is in one folder: ", h("code", { class: "wrap" }, d.folder), ". Back it up to keep your vault's keys."),
+      h("li", {}, "Keys and passwords are kept in: ", h("strong", {}, d.store), "."),
+      h("li", {}, `Warden ${d.version}, ${d.mode === "business" ? "set up with your own rules" : "set up with the sample supplier"}, on Stellar testnet (test money only).`),
+    ),
+    h("p", { class: "row section" }, open),
   );
 }
 
@@ -1297,3 +1375,168 @@ export async function assistant(main, ctx) {
   paint();
   box.focus();
 }
+
+// ------------------------------------------------------------------ email (optional live inbox)
+const OUTCOME_TONE = { done: "paid", reading: "waiting", unreadable: "held", skipped_rate: "held", skipped_ai: "held", ignored: "held", error: "refused" };
+
+export async function email(main, ctx) {
+  const d = await get("/api/email");
+  clear(main);
+  main.append(
+    pageHead(
+      "Email",
+      "Optional. Connect a mailbox and Warden reads the invoices that arrive there, in the inbox and in spam, and puts each one through the vault. It only reads: nothing is ever moved, marked or deleted.",
+    ),
+  );
+
+  // ---- where things stand
+  const out = h("div", { "aria-live": "polite" });
+  const status = h("div", { class: "section" });
+  const r = d.reader;
+  const readerLine = !d.on
+    ? null
+    : r.managed
+      ? r.problem
+        ? h("p", { class: "bad-text" }, r.problem)
+        : h("p", {}, r.running ? `Checking every 20 seconds while Warden is open${r.lastVisit ? `; last checked ${timeAgo(r.lastVisit)}` : ""}.` : "The reader is starting…")
+      : h("p", {}, r.lastVisit ? `The reader last checked ${timeAgo(r.lastVisit)}. ` : "The reader isn't running. ", "Start it in a terminal with ", h("code", {}, "npm run inbox"), ".");
+  if (d.on) {
+    const off = h("button", { class: "btn quiet", type: "button" }, h("span", { class: "lbl" }, "Turn off"));
+    const forget = h("button", { class: "btn bad quiet", type: "button" }, h("span", { class: "lbl" }, "Disconnect and delete"));
+    off.addEventListener("click", () => busy(off, "Turning off…", () => act(() => post("/api/email/off", { forget: false }))));
+    confirmButton(forget, "Sure? Again", (b) => busy(b, "Deleting…", () => act(() => post("/api/email/off", { forget: true }))));
+    status.append(
+      h("div", { class: "callout good connected" }, h("strong", {}, `Live email is on: ${d.user}`), readerLine, h("p", { class: "small" }, d.aiConnected ? `Your AI model reads each email (at most ${d.limits.aiPerDay} a day). ` : "No AI is connected, so fixed rules read each email. ", d.aiConnected ? "" : h("a", { href: "#/settings" }, "Connect an AI →")), h("div", { class: "row section" }, off, forget)),
+    );
+  } else if (d.complete) {
+    const on = h("button", { class: "btn go", type: "button" }, h("span", { class: "lbl" }, "Turn on"));
+    on.addEventListener("click", () => busy(on, "Turning on…", () => act(() => post("/api/email/on"))));
+    status.append(h("div", { class: "callout" }, h("strong", {}, "Live email is off"), h("p", {}, `Your mailbox ${d.user} is saved. Turn it on to start reading.`), h("div", { class: "row section" }, on)));
+  } else {
+    status.append(h("div", { class: "callout" }, h("strong", {}, "Live email is off"), h("p", {}, "Everything else in Warden works without it. Connect a mailbox below when you want Warden to read real invoice emails.")));
+  }
+  main.append(status, out);
+
+  async function act(fn) {
+    clear(out);
+    try {
+      const res = await fn();
+      ctx.toast(res.message ?? "Done");
+      ctx.refresh();
+    } catch (e) {
+      out.append(errorBox(e));
+    }
+  }
+
+  // ---- connect (or change) a mailbox
+  const presets = d.presets;
+  const preset = h("select", { id: "mail-preset", name: "preset" }, presets.map((p) => h("option", { value: p.id, selected: p.id === d.preset }, p.name)));
+  const user = h("input", { type: "email", id: "mail-user", name: "user", autocomplete: "off", spellcheck: "false", maxlength: "254", value: d.user ?? "", placeholder: "warden@example.com", required: true });
+  const pass = h("input", { type: "password", id: "mail-pass", name: "pass", autocomplete: "off", spellcheck: "false", maxlength: "200", placeholder: d.hasPassword ? "saved (leave empty to keep it)" : "the app password", "aria-describedby": "mail-steps" });
+  const show = h("button", { class: "btn quiet", type: "button", "aria-pressed": "false", "aria-controls": "mail-pass" }, h("span", { class: "lbl" }, "Show"));
+  show.addEventListener("click", () => {
+    const on = pass.type === "password";
+    pass.type = on ? "text" : "password";
+    show.setAttribute("aria-pressed", String(on));
+    show.querySelector(".lbl").textContent = on ? "Hide" : "Show";
+  });
+  const field = (id, label, value, type = "text") => {
+    const input = h("input", { type, id, name: id, autocomplete: "off", spellcheck: "false", value: value ?? "" });
+    return [input, h("div", {}, h("label", { for: id }, label), input)];
+  };
+  const [imapHost, imapHostF] = field("mail-imap", "Incoming server (IMAP)", d.imapHost);
+  const [imapPort, imapPortF] = field("mail-imap-port", "Port", d.imapPort, "number");
+  const [smtpHost, smtpHostF] = field("mail-smtp", "Outgoing server (SMTP), optional", d.smtpHost);
+  const [smtpPort, smtpPortF] = field("mail-smtp-port", "Port", d.smtpPort, "number");
+  const servers = h("details", { class: "servers" }, h("summary", {}, "Server settings"), h("div", { class: "fields" }, imapHostF, imapPortF, smtpHostF, smtpPortF));
+  const steps = h("div", { class: "steps", id: "mail-steps" });
+  const sync = (fill) => {
+    const p = presets.find((x) => x.id === preset.value);
+    clear(steps).append(
+      h("p", { class: "label" }, `How to get an app password from ${p.name}`),
+      h("ol", {}, p.steps.map((s) => h("li", {}, s))),
+      p.passwordUrl ? h("p", {}, ext(p.passwordUrl, `Open ${p.name}'s app password page ↗`)) : "",
+    );
+    if (fill) {
+      imapHost.value = p.imapHost;
+      imapPort.value = String(p.imapPort);
+      smtpHost.value = p.smtpHost;
+      smtpPort.value = String(p.smtpPort);
+    }
+    servers.open = p.id === "other";
+  };
+  preset.addEventListener("change", () => sync(true));
+  sync(!d.imapHost);
+
+  const test = h("button", { class: "btn quiet", type: "button" }, h("span", { class: "lbl" }, "Test only"));
+  const go = h("button", { class: "btn go", type: "submit" }, h("span", { class: "lbl" }, d.complete ? "Test and save" : "Test and turn on"));
+  const result = h("div", { class: "result", "aria-live": "polite" });
+  const body = () => ({ preset: preset.value, user: user.value, pass: pass.value, imapHost: imapHost.value, imapPort: imapPort.value, smtpHost: smtpHost.value, smtpPort: smtpPort.value });
+  const form = h(
+    "form",
+    { class: "form-card", "aria-labelledby": "mail-h", novalidate: true },
+    h("h3", { id: "mail-h" }, d.complete ? "Change the mailbox" : "Connect a mailbox"),
+    h("p", { class: "small muted" }, "Use a new mailbox just for Warden, not your personal one. Anyone who knows its address can send it invoices, and that's the point: the vault decides."),
+    h(
+      "div",
+      { class: "fields" },
+      h("div", { class: "wide" }, h("label", { for: "mail-preset" }, "1. Your mail provider"), preset),
+      h("div", { class: "wide" }, h("label", { for: "mail-user" }, "2. The mailbox's email address"), user),
+      h("div", { class: "wide" }, h("label", { for: "mail-pass" }, "3. An app password for Warden"), h("div", { class: "unit" }, pass, show), steps),
+    ),
+    servers,
+    h("div", { class: "row section" }, go, test, h("span", { class: "small muted" }, "Warden signs in to check before saving anything.")),
+  );
+  markDirty(form);
+  const run = (button, save) =>
+    busy(button, "Signing in…", async () => {
+      clear(result);
+      try {
+        const res = await post(save ? "/api/email/save" : "/api/email/test", body());
+        result.append(h("div", { class: `callout ${res.ok ? "good" : "bad"}`, role: res.ok ? "status" : "alert" }, h("strong", {}, res.ok ? (res.saved ? "Connected" : "That works") : "That didn't work"), res.message));
+        if (res.saved) {
+          pass.value = "";
+          delete form.dataset.dirty;
+          ctx.toast("Live email is on");
+          ctx.react("happy");
+          setTimeout(() => ctx.refresh(), 1200);
+        }
+      } catch (e) {
+        result.append(formErrors(e) ?? errorBox(e));
+      }
+    });
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    run(go, true);
+  });
+  test.addEventListener("click", () => run(test, false));
+  main.append(h("div", { class: "section" }, form, result));
+
+  // ---- what came in
+  const list = h("div", { class: "box section" }, h("h3", {}, "Emails Warden received"));
+  if (!d.recent.length) list.append(h("p", { class: "muted" }, d.on ? "Nothing yet. Send an invoice to the mailbox and it shows up here within about 20 seconds." : "Nothing yet."));
+  else {
+    const rows = d.recent.map((m) =>
+      h(
+        "tr",
+        {},
+        h("td", { class: "nowrap" }, timeAgo(m.at)),
+        h("td", { class: "wrap" }, m.sender ?? "?"),
+        h("td", { class: "wrap" }, m.subject ?? ""),
+        h("td", {}, h("span", { class: `tag ${OUTCOME_TONE[m.outcome] ?? "held"}` }, m.status ? stampWord(m.status) : m.outcomeText), m.note ? h("span", { class: "small muted" }, ` ${m.note}`) : ""),
+        h("td", {}, m.invoiceId ? h("a", { href: `#/inbox/${encodeURIComponent(m.invoiceId)}`, "aria-label": `Receipt for ${m.subject ?? "this email"}` }, "Receipt") : ""),
+      ),
+    );
+    list.append(
+      h(
+        "div",
+        { class: "table-wrap" },
+        h("table", { class: "changes mail-list" }, h("thead", {}, h("tr", {}, ["When", "From", "Subject", "What happened", ""].map((t) => h("th", { scope: "col" }, t)))), h("tbody", {}, rows)),
+      ),
+    );
+  }
+  main.append(list);
+}
+
+const STATUS_WORD = { paid: "Paid", bridging: "Paying across chains", waiting_approval: "Waiting for you", refused: "Refused by the vault", rejected: "Rejected", expired: "Expired", held: "Held", error: "Error", new: "Read" };
+const stampWord = (s) => STATUS_WORD[s] ?? s;

@@ -85,9 +85,123 @@ const DEFAULTS: Record<string, string> = {
 
 export const ENV_PATH = path.join(ROOT, ".env");
 
-/** Reads .env into process.env (real environment variables win). Safe to call twice. */
-export function loadDotEnv(file = ENV_PATH): void {
-  if (fs.existsSync(file)) process.loadEnvFile(file);
+/**
+ * How secret files are stored at rest. The command line uses plain text in a
+ * mode-600 file; the desktop app plugs in the operating system's key store
+ * (Electron safeStorage), so keys are encrypted for this user on this computer.
+ */
+export interface SecretCodec {
+  /** Shown in Settings, e.g. "macOS Keychain". */
+  name: string;
+  encrypt(text: string): Promise<Buffer>;
+  decrypt(data: Buffer): Promise<string>;
+}
+/** Encrypted files start with this line, so plain files from older versions still load. */
+const SEALED = Buffer.from("WARDEN-SEALED-1\n");
+
+let envFile = ENV_PATH;
+let codec: SecretCodec | null = null;
+/** Values the host app fixes (the desktop app's DATA_DIR). They win over everything. */
+let fixed: Record<string, string> = {};
+/** Names loadDotEnv put into process.env, so a later load may refresh them. */
+const fromFile = new Set<string>();
+/** Sealed files, decrypted once (unlockSecretFiles) and kept in memory; writes update this first. */
+const opened = new Map<string, string>();
+/** Each sealed file's writes, in order. */
+const writing = new Map<string, Promise<void>>();
+
+/** Point Warden at another settings file, store and data folder (the desktop app). */
+export function useStore(opts: { envFile: string; codec?: SecretCodec | null; fixed?: Record<string, string> }): void {
+  envFile = opts.envFile;
+  codec = opts.codec ?? null;
+  fixed = { ...(opts.fixed ?? {}) };
+}
+
+export function envFilePath(): string {
+  return envFile;
+}
+
+/** "plain file" or the key store's name. */
+export function storeName(): string {
+  return codec ? codec.name : "plain file, readable only by you";
+}
+
+/** True when secret files are encrypted by a key store (the desktop app on most computers). */
+export function storeEncrypted(): boolean {
+  return codec !== null;
+}
+
+const isSealed = (data: Buffer) => data.subarray(0, SEALED.length).equals(SEALED);
+
+/** Decrypt sealed files into memory once, at start (the key store's API is asynchronous). Plain files are left as they are. */
+export async function unlockSecretFiles(files: string[]): Promise<void> {
+  for (const file of files) {
+    if (opened.has(file) || !fs.existsSync(file)) continue;
+    const data = fs.readFileSync(file);
+    if (!isSealed(data)) continue;
+    if (!codec) throw new Error(`${path.basename(file)} is encrypted by the Warden app's key store, which isn't available.`);
+    opened.set(file, await codec.decrypt(Buffer.from(data.subarray(SEALED.length).toString("utf8").trim(), "base64")));
+  }
+}
+
+/** Read a secret file. "" if it does not exist. A sealed file must have been unlocked first. */
+export function readSecretFile(file: string): string {
+  const open = opened.get(file);
+  if (open !== undefined) return open;
+  if (!fs.existsSync(file)) return "";
+  const data = fs.readFileSync(file);
+  if (isSealed(data)) throw new Error(`${path.basename(file)} is encrypted by the Warden app's key store. Open it with the Warden app.`);
+  return data.toString("utf8");
+}
+
+function writeAtomic(file: string, body: Buffer): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, body, { mode: 0o600 });
+  fs.chmodSync(tmp, 0o600);
+  fs.renameSync(tmp, file);
+}
+
+/**
+ * Write a secret file, mode 600. With a key store it is sealed: the new text is
+ * in force at once, and the encrypted file follows a moment later (in order;
+ * flushSecretFiles waits for it).
+ */
+export function writeSecretFile(file: string, text: string): void {
+  const c = codec;
+  if (!c) return writeAtomic(file, Buffer.from(text));
+  opened.set(file, text);
+  const next = (writing.get(file) ?? Promise.resolve()).then(async () => writeAtomic(file, Buffer.concat([SEALED, Buffer.from((await c.encrypt(text)).toString("base64") + "\n")])));
+  writing.set(file, next.catch(() => undefined));
+}
+
+/** Delete a secret file, and its decrypted copy in memory. */
+export function removeSecretFile(file: string): void {
+  opened.delete(file);
+  const after = (writing.get(file) ?? Promise.resolve()).then(() => fs.rmSync(file, { force: true }));
+  writing.set(file, after.catch(() => undefined));
+  fs.rmSync(file, { force: true });
+}
+
+/** Wait until every sealed write has reached the disk. */
+export async function flushSecretFiles(): Promise<void> {
+  await Promise.all([...writing.values()]);
+}
+
+/** Reads the settings file into process.env (real environment variables win). Safe to call twice. */
+export function loadDotEnv(file = envFile): void {
+  const values = parseEnv(readSecretFile(file));
+  // A value removed from the file (say, a replaced key) must not live on in this process.
+  for (const k of fromFile) if (!(k in values)) {
+    delete process.env[k];
+    fromFile.delete(k);
+  }
+  for (const [k, v] of Object.entries(values)) {
+    if (process.env[k] === undefined || fromFile.has(k)) {
+      process.env[k] = v;
+      fromFile.add(k);
+    }
+  }
 }
 
 function stateVaultId(dataDir: string): string | null {
@@ -210,7 +324,7 @@ export function loadConfig(need: Need, env: Record<string, string | undefined> =
 
 function readEnv(): Record<string, string | undefined> {
   loadDotEnv();
-  return process.env;
+  return { ...process.env, ...fixed };
 }
 
 export interface PublicConfig {
@@ -225,7 +339,7 @@ export interface PublicConfig {
  * values, so no key or password is ever loaded into the process the internet can reach.
  */
 export function loadPublicConfig(env?: Record<string, string | undefined>): PublicConfig {
-  const file = env ?? { ...(fs.existsSync(ENV_PATH) ? parseEnv(fs.readFileSync(ENV_PATH, "utf8")) : {}), ...process.env };
+  const file = env ?? { ...parseEnv(readSecretFile(envFile)), ...process.env, ...fixed };
   const v = (k: string): string => (file[k] ?? "").trim() || DEFAULTS[k] || "";
   const port = Number(v("PUBLIC_PORT"));
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("PUBLIC_PORT must be a port number, like 4403.");

@@ -1,7 +1,10 @@
-// Warden dashboard server: node:http, 127.0.0.1 only, no framework.
-// Security (critic H4): every /api request needs the session token printed at
-// startup; every request must name this host (stops DNS rebinding); every POST
-// must be JSON (stops plain cross-site form posts). Strict CSP on every page.
+// Warden dashboard. createDashboard() is the API itself, with no network in it:
+// the desktop app calls it directly through its own warden:// scheme, so it opens
+// no port at all. startServer() puts the same API on node:http for `npm start`.
+// Security of the HTTP form (critic H4): 127.0.0.1 only; every /api request needs
+// the session token printed at startup; every request must name this host (stops
+// DNS rebinding); every POST must be JSON (stops plain cross-site form posts).
+// Strict CSP on every page, in both forms.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -14,6 +17,8 @@ import { AiError, listModels, pickModel, providerById, PROVIDERS } from "../ai/p
 import { cleanKey, forgetAi, loadAi, publicAi, saveAi } from "../ai/settings.ts";
 import { type Checked, describe, type Draft, FIELD_ORDER, RULE_FIELDS, rulesDraft, SUPPLIER_CHAINS, removeDraft, supplierDraft, supplierEmailDraft } from "../human/changes.ts";
 import { confirmations, contactOf, setContact } from "../mail/confirm.ts";
+import type { InboxStatus } from "../mail/runner.ts";
+import { checkMailForm, mailOff, mailOn as saveMailOn, mailView, passwordFor, recentMail, saveMail, testMail } from "../mail/settings.ts";
 import { diffRules } from "../rules/parse.ts";
 import { formatDuration } from "../stellar/errors.ts";
 import type { Dest, PayeeEntry, Rules } from "../agent/types.ts";
@@ -32,8 +37,8 @@ import { EVERYTHING, FileOut, type Period, auditJsonl, exportCounts, lastDays, o
 import { assess, presets, record } from "./trick.ts";
 import { auditRows, counts, decidedApprovals, invoiceDetail, listInvoices, pendingApprovals } from "./views.ts";
 
-const WEB_DIR = path.join(ROOT, "web");
-const MIME: Record<string, string> = {
+export const WEB_DIR = path.join(ROOT, "web");
+export const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -42,7 +47,7 @@ const MIME: Record<string, string> = {
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
 };
-const SECURITY_HEADERS = {
+export const SECURITY_HEADERS: Record<string, string> = {
   "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; connect-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
@@ -55,9 +60,9 @@ const SECURITY_HEADERS = {
 };
 /** Each "Check it" asks the live vault (a free dry run on a public testnet RPC): cap it. */
 const TRICK_CHECKS_PER_MINUTE = 20;
-const MAX_BODY = 16 * 1024;
+export const MAX_BODY = 16 * 1024;
 
-class HttpError extends Error {
+export class HttpError extends Error {
   status: number;
   body: unknown;
   constructor(status: number, message: string, body?: unknown) {
@@ -71,6 +76,56 @@ export interface Server {
   url: string;
   token: string;
   close(): Promise<void>;
+}
+
+/** One answer from the API or a static file, whatever carries it. */
+export interface Reply {
+  status: number;
+  headers: Record<string, string>;
+  body: string | Buffer;
+}
+
+export type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, url: URL) => Promise<unknown>;
+export type Route = [string, RegExp, Handler];
+
+export interface Dashboard {
+  /** Run one API request. Never throws: errors come back as a Reply. */
+  handle(method: string, url: URL, body: Record<string, unknown>): Promise<Reply>;
+  close(): void;
+}
+
+export function reply(status: number, body: unknown, type = "application/json; charset=utf-8"): Reply {
+  return { status, headers: { ...SECURITY_HEADERS, "Content-Type": type }, body: typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body) };
+}
+
+function fileReply(f: FileOut): Reply {
+  return {
+    status: 200,
+    headers: { ...SECURITY_HEADERS, "Content-Type": f.type, "Content-Disposition": `attachment; filename="${f.name.replace(/[^A-Za-z0-9._-]/g, "_")}"`, "Cache-Control": "no-store" },
+    body: f.body,
+  };
+}
+
+/** A page, script or picture from web/ (or another folder of the app's own files). Never a file outside it. */
+export function staticFile(urlPath: string, dir = WEB_DIR): Reply {
+  const rel = urlPath === "/" ? "index.html" : decodeURIComponent(urlPath).replace(/^\/+/, "");
+  const file = path.resolve(dir, rel);
+  const type = MIME[path.extname(file)];
+  if (!file.startsWith(dir + path.sep) || !type || !fs.existsSync(file) || !fs.statSync(file).isFile()) return reply(404, "Not found", "text/plain");
+  return reply(200, fs.readFileSync(file), type);
+}
+
+/** A request body: a JSON object of at most MAX_BODY bytes. */
+export function parseBody(buf: Buffer): Record<string, unknown> {
+  if (buf.length > MAX_BODY) throw new HttpError(413, "Request too large");
+  if (!buf.length) return {};
+  try {
+    const v = JSON.parse(buf.toString("utf8")) as unknown;
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error();
+    return v as Record<string, unknown>;
+  } catch {
+    throw new HttpError(400, "Body must be a JSON object");
+  }
 }
 
 const chainName = (d: Dest) => (d.kind === "stellar" ? "Stellar" : domainName(d.domain));
@@ -89,9 +144,27 @@ const rulesWire = (r: Rules) => ({
   periodSecs: Number(r.periodSecs),
 });
 
-export async function startServer(opts: { cfg?: Config; port?: number; quiet?: boolean } = {}): Promise<Server> {
+export interface DashboardOptions {
+  cfg?: Config;
+  quiet?: boolean;
+  /** More routes from the host (the desktop app's demo button). Checked after the built-in ones. */
+  extraRoutes?: Route[];
+  /** The desktop app runs the mailbox reader itself; `npm run dashboard` leaves it to `npm run inbox`. */
+  inbox?: InboxControl;
+}
+
+export interface InboxControl {
+  status(): InboxStatus;
+  /** (Re)start with the saved settings. Returns why it can't, or null. */
+  restart(): Promise<string | null>;
+  stop(): Promise<void>;
+}
+
+/** Each test logs in to a real mailbox; too many failed logins can lock it. */
+const MAIL_TESTS_PER_MINUTE = 6;
+
+export async function createDashboard(opts: DashboardOptions = {}): Promise<Dashboard> {
   const cfg = opts.cfg ?? loadConfig("admin");
-  const port = opts.port ?? cfg.port;
   const agentKey = Keypair.fromSecret(cfg.secrets.agent);
   const client = new StellarClient(cfg);
   const vault = new Vault(client, cfg.vaultId as string, agentKey.publicKey(), cfg.usdcSac);
@@ -99,9 +172,8 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
   const owner = new Owner(vault, Keypair.fromSecret(cfg.secrets.human), db);
   const addedSuppliers = path.join(cfg.dataDir, "suppliers.json");
   const suppliers = loadSuppliers(undefined, addedSuppliers);
-  const token = crypto.randomBytes(24).toString("base64url");
-  const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
   const trickLog: number[] = [];
+  const mailTests: number[] = [];
   const checkLog: number[] = [];
 
   // ---- chain state, cached briefly so polling tabs do not hammer the RPC
@@ -239,7 +311,6 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
   });
 
   // ---- routes
-  type Handler = (m: RegExpMatchArray, body: Record<string, unknown>, url: URL) => Promise<unknown>;
   /**
    * ?day=YYYY-MM-DD&tz=330 is one calendar day in the reader's time zone (tz = minutes ahead
    * of UTC); ?days=7|30|90|365 is the last so many days; anything else means everything.
@@ -254,7 +325,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
     const d = Number(url.searchParams.get("days"));
     return [7, 30, 90, 365].includes(d) ? lastDays(d) : EVERYTHING;
   };
-  const routes: Array<[string, RegExp, Handler]> = [
+  const routes: Route[] = [
     [
       "GET",
       /^\/api\/state$/,
@@ -438,6 +509,70 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
         return r;
       },
     ],
+    // ---- live email (optional). The password is stored on this machine and never sent back.
+    [
+      "GET",
+      /^\/api\/email$/,
+      async () => {
+        const inbox = opts.inbox;
+        return {
+          ...mailView(),
+          reader: inbox ? { managed: true, ...inbox.status() } : { managed: false, running: null, since: null, lastVisit: db.getMeta("mail_last_visit"), problem: null },
+          aiConnected: loadAi(cfg.dataDir) !== null,
+          recent: recentMail(db),
+        };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/email\/(test|save)$/,
+      async (m, body) => {
+        const c = checkMailForm(body);
+        if (!c.ok) throw new HttpError(400, c.errors.join(" "), { error: c.errors.join(" "), errors: c.errors });
+        const pass = passwordFor(c.form);
+        if (!pass) throw new HttpError(400, "Paste the mailbox's app password.");
+        const now = Date.now();
+        while (mailTests.length && now - (mailTests[0] as number) > 60_000) mailTests.shift();
+        if (mailTests.length >= MAIL_TESTS_PER_MINUTE) throw new HttpError(429, "That's several sign-in tries in a minute. Wait a minute so the mail server doesn't lock the mailbox.");
+        mailTests.push(now);
+        const test = await testMail(c.form, pass);
+        if (m[1] === "test" || !test.ok) return { ...test, saved: false };
+        saveMail(c.form, pass);
+        db.audit("mail_connected", { user: c.form.user, imap: c.form.imapHost, smtp: c.form.smtpHost || null, channel: "dashboard" });
+        const why = opts.inbox ? await opts.inbox.restart() : null;
+        return {
+          ...test,
+          saved: true,
+          message: opts.inbox
+            ? why ?? `Live email is on. Warden checks ${c.form.user} every 20 seconds while this app is open.`
+            : "Saved, and live email is on. Start the reader in a terminal with: npm run inbox",
+        };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/email\/off$/,
+      async (_m, body) => {
+        const forget = body.forget === true;
+        await opts.inbox?.stop();
+        mailOff(forget);
+        db.audit("mail_off", { forgot: forget, channel: "dashboard" });
+        return { ok: true, message: forget ? "Live email is off and the mailbox settings are deleted from this computer." : "Live email is off. Your settings are kept, so you can turn it back on." };
+      },
+    ],
+    [
+      "POST",
+      /^\/api\/email\/on$/,
+      async () => {
+        const v = mailView();
+        if (!v.complete) throw new HttpError(409, "Connect a mailbox first.");
+        saveMailOn();
+        db.audit("mail_on", { channel: "dashboard" });
+        const why = opts.inbox ? await opts.inbox.restart() : null;
+        if (why) throw new HttpError(409, why);
+        return { ok: true, message: opts.inbox ? "Live email is on." : "Live email is on. Start the reader in a terminal with: npm run inbox" };
+      },
+    ],
     // ---- AI connection (bring your own key). The key is stored on this machine and never sent back.
     ["GET", /^\/api\/ai$/, async () => aiView()],
     [
@@ -597,20 +732,45 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
     ],
   ];
 
-  // ---- HTTP plumbing
-  function send(res: http.ServerResponse, status: number, body: unknown, type = "application/json; charset=utf-8") {
-    res.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type });
-    res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  routes.push(...(opts.extraRoutes ?? []));
+
+  async function handle(method: string, url: URL, body: Record<string, unknown>): Promise<Reply> {
+    try {
+      for (const [m, re, handler] of routes) {
+        const hit = url.pathname.match(re);
+        if (hit && m === method) {
+          const out = await handler(hit, body, url);
+          return out instanceof FileOut ? fileReply(out) : reply(200, out);
+        }
+      }
+      throw new HttpError(404, "No such API route");
+    } catch (e) {
+      return errorReply(e, opts.quiet);
+    }
   }
 
-  function sendFile(res: http.ServerResponse, f: FileOut) {
-    res.writeHead(200, {
-      ...SECURITY_HEADERS,
-      "Content-Type": f.type,
-      "Content-Disposition": `attachment; filename="${f.name.replace(/[^A-Za-z0-9._-]/g, "_")}"`,
-      "Cache-Control": "no-store",
-    });
-    res.end(f.body);
+  return { handle, close: () => db.close() };
+}
+
+export function errorReply(e: unknown, quiet?: boolean): Reply {
+  if (e instanceof HttpError) return reply(e.status, e.body);
+  // A broken %-escape in the address (decodeURIComponent): the request is bad, not the server.
+  if (e instanceof URIError) return reply(400, { error: "That address is not valid." });
+  if (!quiet) console.error(`dashboard: ${friendlyError(e)}`);
+  return reply(502, { error: friendlyError(e) });
+}
+
+/** The dashboard on http://127.0.0.1 for `npm start` and `npm run dashboard`. */
+export async function startServer(opts: { cfg?: Config; port?: number; quiet?: boolean } = {}): Promise<Server> {
+  const cfg = opts.cfg ?? loadConfig("admin");
+  const port = opts.port ?? cfg.port;
+  const api = await createDashboard({ cfg, quiet: opts.quiet });
+  const token = crypto.randomBytes(24).toString("base64url");
+  const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+
+  function send(res: http.ServerResponse, r: Reply) {
+    res.writeHead(r.status, r.headers);
+    res.end(r.body);
   }
 
   function tokenOk(req: http.IncomingMessage): boolean {
@@ -628,22 +788,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
       if (size > MAX_BODY) throw new HttpError(413, "Request too large");
       chunks.push(c as Buffer);
     }
-    if (!size) return {};
-    try {
-      const v = JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
-      if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error();
-      return v as Record<string, unknown>;
-    } catch {
-      throw new HttpError(400, "Body must be a JSON object");
-    }
-  }
-
-  function serveStatic(urlPath: string, res: http.ServerResponse) {
-    const rel = urlPath === "/" ? "index.html" : decodeURIComponent(urlPath).replace(/^\/+/, "");
-    const file = path.resolve(WEB_DIR, rel);
-    const type = MIME[path.extname(file)];
-    if (!file.startsWith(WEB_DIR + path.sep) || !type || !fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, "Not found", "text/plain");
-    send(res, 200, fs.readFileSync(file), type);
+    return parseBody(Buffer.concat(chunks));
   }
 
   const server = http.createServer(async (req, res) => {
@@ -652,7 +797,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
       const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
       if (!url.pathname.startsWith("/api/")) {
         if (req.method !== "GET" && req.method !== "HEAD") throw new HttpError(405, "Method not allowed");
-        return serveStatic(url.pathname, res);
+        return send(res, staticFile(url.pathname));
       }
       if (!tokenOk(req)) throw new HttpError(401, "Missing or wrong session token. Open the link printed when the dashboard started.");
       let body: Record<string, unknown> = {};
@@ -660,21 +805,9 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
         if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) throw new HttpError(415, "POST bodies must be JSON");
         body = await readBody(req);
       } else if (req.method !== "GET") throw new HttpError(405, "Method not allowed");
-      for (const [method, re, handler] of routes) {
-        const m = url.pathname.match(re);
-        if (m && method === req.method) {
-          const out = await handler(m, body, url);
-          if (out instanceof FileOut) return sendFile(res, out);
-          return send(res, 200, out);
-        }
-      }
-      throw new HttpError(404, "No such API route");
+      send(res, await api.handle(req.method, url, body));
     } catch (e) {
-      if (e instanceof HttpError) return send(res, e.status, e.body);
-      // A broken %-escape in the address (decodeURIComponent): the request is bad, not the server.
-      if (e instanceof URIError) return send(res, 400, { error: "That address is not valid." });
-      if (!opts.quiet) console.error(`dashboard: ${friendlyError(e)}`);
-      send(res, 502, { error: friendlyError(e) });
+      send(res, errorReply(e, opts.quiet));
     }
   });
 
@@ -691,7 +824,7 @@ export async function startServer(opts: { cfg?: Config; port?: number; quiet?: b
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => {
-          db.close();
+          api.close();
           resolve();
         });
         server.closeAllConnections();

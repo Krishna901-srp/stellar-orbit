@@ -532,3 +532,56 @@ ul.plain { margin: 0; padding-left: 1.2em; } ul.plain li + li { margin-top: 8px;
 @media (max-width: 640px) {
   .mail-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---- email (optional live inbox) */
+.table-wrap { overflow-x: auto; max-width: 100%; }
+.mail-list td { font-size: 18px; }
+.mail-list .wrap { overflow-wrap: anywhere; min-width: 8em; }
+.mail-list .nowrap { white-space: nowrap; }
+.bad-text { color: var(--void); }
+.steps { margin-top: 8px; }
+.steps ol { margin: 4px 0 8px; padding-left: 1.4em; }
+.steps ol li + li { margin-top: 4px; }
+details.servers { margin: 12px 0 0; }
+details.servers summary { cursor: pointer; font-family: var(--head); font-size: 18px; }
+details.servers .fields { margin-top: 8px; }
+.demo-lines { font-family: var(--mono, monospace); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 12em; overflow: auto; background: var(--paper-dark); padding: 8px; margin: 8px 0 0; }
+code.wrap { overflow-wrap: anywhere; }
+input[type="email"], input[type="number"] { width: 100%; background: #FFFBEF; color: var(--ink); border: 0; padding: 8px 10px; box-shadow: inset 0 0 0 4px var(--ink); font-family: var(--mono); font-size: 22px; box-sizing: border-box; color-scheme: light; }
+input[type="email"]:focus-visible, input[type="number"]:focus-visible { outline: 4px solid var(--wait); outline-offset: 0; }
+
+/* ---- first-run setup (desktop app) */
+.setup-page main.setup { margin: 0 auto; max-width: 1080px; }
+.setup-card { background: var(--paper); color: var(--ink); --soft: var(--ink-soft); --lnk: var(--link); padding: 28px; box-shadow: var(--sh2); margin: 8px; }
+.setup-card h1 { font-size: 36px; }
+.setup-card .lede { color: var(--ink-soft); font-size: 22px; }
+.setup-steps { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 16px 0 8px; font-family: var(--head); letter-spacing: 1px; text-transform: uppercase; font-size: 15px; }
+.setup-steps .on { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.setup-steps .past { color: var(--paid); }
+.setup-hero { gap: 24px; align-items: center; margin-top: 16px; }
+.setup-hero ul { flex: 1 1 280px; }
+fieldset.choices { border: 0; padding: 0; margin: 16px 0 0; display: grid; gap: 12px; }
+.choice { display: flex; gap: 14px; align-items: flex-start; padding: 16px; margin: 0; background: #FFFBEF; box-shadow: inset 0 0 0 4px var(--ink); cursor: pointer; text-transform: none; letter-spacing: 0; font-family: var(--mono); font-size: 20px; color: var(--ink); }
+.choice:has(input:checked) { box-shadow: inset 0 0 0 4px var(--paid-hi); background: #F0FFF4; }
+.choice input { width: 24px; height: 24px; margin: 4px 0 0; flex: none; accent-color: var(--paid-hi); }
+.choice-body { display: grid; gap: 6px; }
+.choice-title { font-family: var(--head); font-size: 22px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.choice-text { color: var(--ink-soft); }
+.setup-split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 24px; margin-top: 16px; align-items: start; }
+.build-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; flex: 1 1 260px; min-width: 0; }
+.build-list li { display: flex; gap: 10px; align-items: baseline; }
+.b-mark { width: 1.2em; flex: none; text-align: center; font-family: var(--mono); }
+.b-done { color: var(--paid); }
+.b-doing { color: var(--ink); font-weight: 700; }
+.b-todo, .b-skipped { color: var(--ink-soft); }
+.b-skipped span:not(.b-mark) { text-decoration: line-through; }
+.build-log { margin-top: 16px; }
+.build-log summary { cursor: pointer; font-family: var(--head); font-size: 16px; }
+.build-log pre { font-family: var(--mono); font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16em; overflow: auto; background: var(--paper-dark); padding: 8px; }
+.ai-while { margin: 0; background: #FFFBEF; box-shadow: inset 0 0 0 4px var(--ink); }
+@media (max-width: 760px) {
+  .setup-split { grid-template-columns: minmax(0, 1fr); }
+  .setup-card { padding: 18px; }
+  .setup-card h1 { font-size: 30px; }
+}
+h1[tabindex="-1"]:focus { outline: none; }

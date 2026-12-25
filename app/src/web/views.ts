@@ -280,6 +280,12 @@ function summarise(kind: string, d: Record<string, unknown>): { actor: string; t
     case "confirm_not_asked":
     case "confirm_failed":
       return { actor: "inbox", text: `Could not ask ${s("slug")} by email: ${s("why")}`, tone: "held" };
+    case "mail_connected":
+      return { actor: "you", text: `Connected the mailbox ${s("user")} for live email`, tone: "base" };
+    case "mail_on":
+      return { actor: "you", text: "Turned live email on", tone: "base" };
+    case "mail_off":
+      return { actor: "you", text: d.forgot ? "Turned live email off and deleted the mailbox settings" : "Turned live email off", tone: "base" };
     case "mail_skipped":
       return { actor: "inbox", text: `Did not read an email (${s("why")})`, tone: "held" };
     case "mail_unreadable":

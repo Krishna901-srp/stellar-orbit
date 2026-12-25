@@ -1,0 +1,68 @@
+# Installers for the Warden desktop app. Each system builds its own:
+#   npm run desktop:dist            (on that system)
+# or all of them at once with the "Desktop installers" GitHub workflow
+# (.github/workflows/desktop.yml), which puts them on a draft release.
+appId: dev.warden.desktop
+productName: Warden
+copyright: MIT licensed. Stellar testnet only.
+directories:
+  output: desktop/out
+  buildResources: desktop/build
+# The main process is one bundled file, so no node_modules are shipped.
+files:
+  - package.json
+  - desktop/dist/main.mjs
+  # Licences of the libraries bundled into main.mjs.
+  - desktop/dist/main.mjs.LEGAL.txt
+  - desktop/build/icon.png
+  - web/**
+  - fixtures/**
+  - contracts/vault/warden_vault.wasm
+  - contracts/vault/warden_vault.wasm.sha256
+  - "!**/node_modules/**"
+asar: true
+npmRebuild: false
+# Warden's pages are in English; ship only Chromium's English strings (saves ~8 MB unpacked).
+electronLanguages:
+  - en-US
+compression: maximum
+artifactName: Warden-${version}-${os}-${arch}.${ext}
+publish: null
+# The newer AppImage runtime: compressed with zstd, which unpacks fast on every
+# launch (xz took over a minute to start on a Raspberry Pi), and it runs without
+# libfuse2, which recent Ubuntu versions no longer install.
+toolsets:
+  appimage: "1.0.3"
+
+linux:
+  target:
+    - AppImage
+  category: Office
+  icon: desktop/build/icon.png
+  synopsis: Pays supplier invoices from a vault whose rules the AI cannot break
+  description: Warden pays supplier invoices from a vault on Stellar testnet whose rules the AI cannot break. Test money only.
+
+win:
+  target:
+    - nsis
+  icon: desktop/build/icon.png
+nsis:
+  oneClick: true
+  perMachine: false
+  deleteAppDataOnUninstall: false
+  artifactName: Warden-${version}-windows-${arch}-setup.${ext}
+
+mac:
+  target:
+    - dmg
+    # The zip is what the one-line installer (install.sh) downloads.
+    - zip
+  category: public.app-category.business
+  icon: desktop/build/icon.png
+  # No Apple Developer certificate yet: sign ad-hoc ("-"), which Apple Silicon
+  # requires for any app to start. Hardened runtime needs a real certificate.
+  identity: "-"
+  hardenedRuntime: false
+  notarize: false
+dmg:
+  artifactName: Warden-${version}-mac-${arch}.${ext}

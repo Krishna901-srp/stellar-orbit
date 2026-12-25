@@ -1,0 +1,91 @@
+# Builds the Warden desktop app for Windows, macOS and Linux and attaches the
+# installers to a DRAFT GitHub release. Nothing is public until someone presses
+# "Publish release" on GitHub.
+#
+# Runs when a version tag is pushed (git tag v0.1.0 && git push origin v0.1.0),
+# or by hand from the Actions tab ("Run workflow", with the tag to use).
+name: Desktop installers
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v0.1.0 (created on this commit if it doesn't exist)"
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}-${{ inputs.tag }}
+  cancel-in-progress: false
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    name: Draft release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the draft release if it doesn't exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --target "$GITHUB_SHA" \
+              --title "Warden $TAG" \
+              --notes "Warden desktop app. Stellar testnet only: test money only. See the README's \"The desktop app\" section for how to install and open it."
+          fi
+
+  build:
+    name: ${{ matrix.name }}
+    needs: release
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows (x64)
+            os: windows-latest
+            args: --win nsis --x64
+          - name: macOS (Apple silicon and Intel)
+            os: macos-latest
+            args: --mac dmg zip --arm64 --x64
+          - name: Linux (x64)
+            os: ubuntu-latest
+            args: --linux AppImage --x64
+          - name: Linux (arm64)
+            os: ubuntu-24.04-arm
+            args: --linux AppImage --arm64
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22.x"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - name: Build the installer
+        shell: bash
+        run: npm run desktop:dist -- ${{ matrix.args }}
+      - name: Attach the installers and their checksums to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd desktop/out
+          shopt -s nullglob
+          files=(Warden-*.AppImage Warden-*.exe Warden-*.dmg Warden-*-mac-*.zip)
+          if [ ${#files[@]} -eq 0 ]; then echo "No installers were built"; exit 1; fi
+          for f in "${files[@]}"; do
+            if command -v sha256sum >/dev/null; then sha256sum "$f" > "$f.sha256"; else shasum -a 256 "$f" > "$f.sha256"; fi
+            ls -l "$f"
+          done
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}" "${files[@]/%/.sha256}"

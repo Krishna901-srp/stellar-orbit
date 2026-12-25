@@ -170,3 +170,26 @@ CI: `contract` (cargo test) and `app` (typecheck + offline tests on a Node matri
 | H6 | Node flags unverified | 22.18+, no flags, CI matrix day 1 (§9) |
 | H7 | ~110 h of work vs ~60–75 h | Critic's 12 cuts accepted: no LLM, no SSE, rules via CLI, no live CI, no reset automation, simple tx/Iris handling, simpler proof/verify, no audit export/search, no extra flags/Arc/dark mode/Telegram/Freighter, approvals merged into inbox, simple config check → ≈70 h |
 | M1–M9, L1–L8 | see critic.md | Adopted as written, except M6: README states the ~7-day RPC window for error codes; FAILED status stays on Horizon |
+
+---
+
+## 11. Desktop app (25 Dec)
+
+The desktop app is a second way to run the same code, added alongside the command line and the browser dashboard; neither changed for users.
+
+```
+Electron main process (desktop/dist/main.mjs, one esbuild bundle of desktop/main.ts + app/src)
+  ├─ protocol warden://app ── static files from web/ ──────────────┐
+  │                        └─ /api/* → createDashboard().handle()  │  no TCP port: other programs
+  │                                    createFirstRun().handle()   │  on the computer can't reach it
+  ├─ InboxRunner (app/src/mail/runner.ts), only when Email is on   │
+  └─ key store (safeStorage) → sealed warden.env and data/ai.json  │
+Renderer: sandboxed window, no Node, no navigation away, no pop-ups ┘
+```
+
+- **One request handler, two front doors.** `createDashboard()` in `app/src/web/server.ts` takes a method, a URL and a parsed body, and returns a reply. `npm run dashboard` wraps it in the HTTP server (Host check, session token, JSON-only posts); the desktop app calls it from its `warden://` scheme handler, where no token is needed because nothing outside the app can send requests.
+- **First run.** With no finished vault, `/` serves `web/setup.html`. Its routes (`app/src/web/firstrun.ts`) run the same `runSetup()` as `npm run setup` (now `app/src/ops/setup.ts`), in the background, and report each step for the checklist. "Sample invoices" mode uses the demo rules and a 1-minute cooling-off and adds Acme; "own rules" mode uses the owner's limits and 24 hours. The mode is saved in `state.json`, and `runDemo()` (`app/src/ops/demo.ts`) refuses to play sample invoices on an own-rules vault.
+- **Secrets.** `config.ts` has one place that reads and writes secret files. In the app it is given a codec backed by Electron's `safeStorage`: files are written as `WARDEN-SEALED-1` plus the encrypted text, decrypted once at start and kept in memory. Where Linux has no key store, files stay plain with mode 600, and Settings says so. The command line never sees sealed files (it uses `.env` in the repo).
+- **Data folder.** Electron's per-user folder (`~/.config/Warden` and the like) holds `warden.env`, `data/` and `warden.log`, which never contains secrets. `WARDEN_HOME` overrides it, for tests.
+- **Email.** The Email page's routes (`/api/email`, `/test`, `/save`, `/on`, `/off`) save the mailbox settings through the same secret store; in the app they also start or stop the `InboxRunner`, the same loop as `npm run inbox`.
+- **Packaging.** `npm run desktop:dist` bundles and minifies the main process (no `node_modules` shipped; the dashboard's CLI entry point is compiled out) and packs `web/`, `fixtures/` and the vault's wasm into the app, with only Chromium's English strings. Output: an AppImage on Linux (zstd runtime, which starts fast and needs no libfuse2), an NSIS installer on Windows, a dmg and a zip on macOS (ad-hoc signed; no Apple certificate yet). `.github/workflows/desktop.yml` builds all of them when a `v*` tag is pushed and attaches them, with SHA-256 files, to a draft release; `install.sh` and `install.ps1` install the latest published one with one command.
